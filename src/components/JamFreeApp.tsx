@@ -1,0 +1,869 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { motion } from 'framer-motion';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  CheckCircle2,
+  LocateFixed,
+  Map as MapIcon,
+  MapPin,
+  Navigation,
+  RefreshCw,
+  Route,
+  Search,
+  Settings as SettingsIcon,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import Image from 'next/image';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CorridorCard } from '@/components/CorridorCard';
+import { ReportSheet } from '@/components/ReportSheet';
+import { RoadsOverview } from '@/components/RoadsOverview';
+import { SplashScreen } from '@/components/SplashScreen';
+import { useDriverAudio } from '@/hooks/useDriverAudio';
+import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
+import {
+  analyzeLocationTraffic,
+  distanceToCorridorKm,
+  formatDistance,
+} from '@/lib/location-traffic';
+import { formatRelativeTime, STATUS_META } from '@/lib/status-styles';
+import { CauseTag, Corridor, Direction, TrafficStatus } from '@/types/traffic';
+
+const KampalaMap = dynamic(() => import('@/components/KampalaMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-[#141921] text-sm text-[#9ca3af]">
+      Loading Kampala map…
+    </div>
+  ),
+});
+
+type AppTab = 'map' | 'roads' | 'alerts' | 'settings';
+type DirectionFilter = 'all' | Direction;
+
+export function JamFreeApp() {
+  const [corridors, setCorridors] = useState<Corridor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [reportingCorridor, setReportingCorridor] = useState<Corridor | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState<AppTab>('map');
+  const [directionFilter, setDirectionFilter] = useState<DirectionFilter>('all');
+  const [query, setQuery] = useState('');
+  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>('Updating…');
+  const [lastUpdatedTime, setLastUpdatedTime] = useState<number | null>(null);
+  const [clockLabel, setClockLabel] = useState<string>('');
+  const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
+
+  const location = useUserLocation();
+
+  const formatUpdatedLabel = useCallback((timestampMs: number | null) => {
+    if (!timestampMs) return 'Updating…';
+    const diffSec = Math.max(1, Math.floor((Date.now() - timestampMs) / 1000));
+    if (diffSec < 10) return 'Updated just now';
+    if (diffSec < 60) return `Updated ${diffSec} sec ago`;
+    return `Updated ${Math.floor(diffSec / 60)}m ago`;
+  }, []);
+
+  const fetchCorridors = useCallback(
+    async (isManual = false) => {
+      if (isManual) setRefreshing(true);
+      try {
+        const res = await fetch('/api/corridors', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = (await res.json()) as { corridors: Corridor[] };
+        const now = Date.now();
+        setCorridors(data.corridors);
+        setLastUpdatedTime(now);
+        setLastUpdatedLabel('Updated just now');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+    const loadInitial = async () => {
+      try {
+        const res = await fetch('/api/corridors', { cache: 'no-store' });
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as { corridors: Corridor[] };
+        if (!active) return;
+        setCorridors(data.corridors);
+        setLastUpdatedTime(Date.now());
+        setLastUpdatedLabel('Updated just now');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadInitial();
+    const interval = window.setInterval(() => void fetchCorridors(false), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [fetchCorridors]);
+
+  useEffect(() => {
+    const updateClock = () => {
+      setClockLabel(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+      setLastUpdatedLabel(formatUpdatedLabel(lastUpdatedTime));
+    };
+    const raf = window.requestAnimationFrame(updateClock);
+    const t = window.setInterval(updateClock, 15_000);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearInterval(t);
+    };
+  }, [formatUpdatedLabel, lastUpdatedTime]);
+
+  const locationSummary = useMemo(() => {
+    if (!location.coords) return null;
+    return analyzeLocationTraffic(location.coords, corridors);
+  }, [location.coords, corridors]);
+
+  const driverAudio = useDriverAudio(corridors, locationSummary);
+
+  // Speak nearby traffic automatically when user first activates location (if enabled)
+  useEffect(() => {
+    if (
+      autoSpeakLocation &&
+      locationSummary &&
+      driverAudio.enabled &&
+      !driverAudio.speaking
+    ) {
+      driverAudio.speakText(
+        `${locationSummary.headline}. ${locationSummary.detail}`
+      );
+    }
+    // Only trigger when nearest corridor ID or status changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    locationSummary?.nearest.corridor.id,
+    locationSummary?.nearest.corridor.status,
+  ]);
+
+  const corridorMap = useMemo(
+    () => new Map(corridors.map((c) => [c.id, c])),
+    [corridors]
+  );
+
+  const alertCorridors = useMemo(() => {
+    const issues = corridors.filter(
+      (c) => c.status === 'jammed' || c.status === 'slow'
+    );
+    return issues.sort((a, b) => {
+      if (a.status === b.status) return 0;
+      return a.status === 'jammed' ? -1 : 1;
+    });
+  }, [corridors]);
+
+  const distanceMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!location.coords) return map;
+    for (const c of corridors) {
+      map.set(c.id, distanceToCorridorKm(location.coords.lat, location.coords.lng, c));
+    }
+    return map;
+  }, [corridors, location.coords]);
+
+  const filteredCorridors = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = corridors.filter((c) => {
+      if (directionFilter !== 'all' && c.direction !== directionFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.segment.toLowerCase().includes(q) ||
+        (c.cause?.toLowerCase().includes(q) ?? false)
+      );
+    });
+
+    if (location.coords) {
+      return [...list].sort(
+        (a, b) => (distanceMap.get(a.id) ?? 999) - (distanceMap.get(b.id) ?? 999)
+      );
+    }
+    return list;
+  }, [corridors, directionFilter, query, location.coords, distanceMap]);
+
+  const handleReportSubmit = async (
+    corridorId: string,
+    status: TrafficStatus,
+    cause: CauseTag | null
+  ) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/corridors/${corridorId}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, cause }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { corridor: Corridor };
+        setCorridors((prev) =>
+          prev.map((c) => (c.id === corridorId ? data.corridor : c))
+        );
+        setReportingCorridor(null);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleFocusCorridor = (corridorId: string) => {
+    setSelectedId(corridorId);
+    setActiveTab('map');
+  };
+
+  const renderLocationTrafficCard = (compact = false) => {
+    if (!location.coords) {
+      return (
+        <div className="rounded-2xl border border-white/10 bg-[#11151c] p-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#22c55e]/30 bg-[#16a34a]/15 text-[#4ade80]">
+                <LocateFixed className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">
+                  Traffic Near Your Location
+                </p>
+                <p className="truncate text-[11px] text-[#9ca3af]">
+                  {location.errorMessage ??
+                    'Turn on location to see live traffic on your road'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => location.requestLocation(true)}
+              className="min-h-[38px] shrink-0 rounded-xl bg-[#22c55e] px-3 py-1.5 text-xs font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
+            >
+              {location.state === 'locating' ? 'Locating…' : 'Use GPS'}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (!locationSummary) return null;
+    const nearestMeta = STATUS_META[locationSummary.nearest.corridor.status];
+
+    return (
+      <div className="rounded-2xl border border-white/10 bg-[#11151c] p-3.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <div
+              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${nearestMeta.iconBgClass}`}
+            >
+              <Navigation className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
+                  {location.coords.isSimulated
+                    ? `Demo: ${location.coords.label}`
+                    : 'Traffic Near You'}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${nearestMeta.badgeClass}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${nearestMeta.dotClass}`} />
+                  {nearestMeta.label}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs font-semibold text-white">
+                {locationSummary.headline}
+              </p>
+              {!compact && (
+                <p className="mt-0.5 text-[11px] leading-relaxed text-[#9ca3af]">
+                  {locationSummary.detail}
+                </p>
+              )}
+              {compact && (
+                <p className="mt-0.5 truncate text-[11px] text-[#9ca3af]">
+                  {locationSummary.detail}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {driverAudio.supported && (
+              <button
+                type="button"
+                onClick={() =>
+                  driverAudio.speakText(
+                    `${locationSummary.headline}. ${locationSummary.detail}`
+                  )
+                }
+                aria-label="Speak traffic near me"
+                title="Speak traffic near me"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#171c25] text-[#d1d5db] hover:border-[#22c55e]/50 hover:text-white"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                handleFocusCorridor(locationSummary.nearest.corridor.id)
+              }
+              aria-label="Focus nearest road on map"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-[#171c25] text-[#d1d5db] hover:border-[#22c55e]/50 hover:text-white"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderAlertsList = (limit?: number) => {
+    const items = limit ? alertCorridors.slice(0, limit) : alertCorridors;
+
+    if (items.length === 0) {
+      return (
+        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-4 text-xs text-[#9ca3af]">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#22c55e]" />
+          <span>All monitored Kampala corridors are currently clear.</span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-2">
+        {items.map((c) => {
+          const meta = STATUS_META[c.status];
+          const title =
+            c.status === 'jammed'
+              ? 'Heavy Traffic'
+              : c.cause || 'Slow Flow';
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => handleFocusCorridor(c.id)}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-3 text-left transition hover:border-white/20 hover:bg-[#171c25]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.iconBgClass}`}
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-white">
+                    {title}
+                    {c.cause && c.status === 'jammed' ? ` • ${c.cause}` : ''}
+                  </p>
+                  <p className="truncate text-[11px] text-[#9ca3af]">
+                    {c.name} ({c.segment})
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 text-[11px] text-[#6b7280]">
+                {formatRelativeTime(c.updatedAt)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderSettingsPanel = () => (
+    <div className="mx-auto w-full max-w-2xl space-y-4">
+      <div className="rounded-2xl border border-white/10 bg-[#11151c] p-4">
+        <h2 className="text-sm font-semibold text-white">
+          Location-Based Traffic
+        </h2>
+        <p className="mt-1 text-xs text-[#9ca3af]">
+          JamFree uses your GPS coordinates to detect your nearest Kampala road
+          and warn you about jams or bypasses nearby.
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => location.requestLocation(true)}
+            className="min-h-[40px] rounded-xl bg-[#22c55e] px-4 py-2 text-xs font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
+          >
+            {location.state === 'locating'
+              ? 'Locating…'
+              : location.coords && !location.coords.isSimulated
+                ? 'Refresh GPS Location'
+                : 'Enable Live GPS'}
+          </button>
+
+          {location.coords && (
+            <button
+              type="button"
+              onClick={location.clearLocation}
+              className="min-h-[40px] rounded-xl border border-white/10 bg-[#171c25] px-4 py-2 text-xs font-medium text-[#d1d5db] hover:bg-[#1f2530]"
+            >
+              Turn Off Location
+            </button>
+          )}
+        </div>
+
+        {location.errorMessage && (
+          <p className="mt-2.5 text-xs text-[#fbbf24]">
+            {location.errorMessage}
+          </p>
+        )}
+
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9ca3af]">
+            Test with a Kampala Location
+          </p>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {KAMPALA_DEMO_SPOTS.map((spot) => {
+              const active = location.coords?.label === spot.label;
+              return (
+                <button
+                  key={spot.label}
+                  type="button"
+                  onClick={() => {
+                    location.setDemoLocation(spot);
+                    setActiveTab('map');
+                  }}
+                  className={`flex min-h-[40px] items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    active
+                      ? 'border-[#22c55e]/60 bg-[#16a34a]/15 text-[#4ade80]'
+                      : 'border-white/10 bg-[#171c25] text-[#d1d5db] hover:border-white/20'
+                  }`}
+                >
+                  <span className="truncate">{spot.label}</span>
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-[#11151c] p-4">
+        <h2 className="text-sm font-semibold text-white">
+          Driver Mode & Voice
+        </h2>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-white">
+              Auto-announce traffic near my location
+            </p>
+            <p className="text-[11px] text-[#9ca3af]">
+              Reads out your road status when Driver Mode is active
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAutoSpeakLocation((v) => !v)}
+            className={`min-h-[34px] rounded-full px-3.5 text-xs font-semibold transition ${
+              autoSpeakLocation
+                ? 'bg-[#22c55e] text-[#090b0e]'
+                : 'border border-white/10 bg-[#171c25] text-[#9ca3af]'
+            }`}
+          >
+            {autoSpeakLocation ? 'On' : 'Off'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderFilterAndList = (compact = false) => (
+    <div className="space-y-2.5">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6b7280]" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search road, junction, or cause…"
+            className="min-h-[40px] w-full rounded-xl border border-white/10 bg-[#11151c] pl-9 pr-3 text-xs text-white placeholder:text-[#6b7280] focus:border-[#22c55e]/60 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="flex gap-1.5">
+        {(
+          [
+            { id: 'all', label: 'All Roads' },
+            { id: 'inbound', label: compact ? 'Inbound' : 'Inbound to CBD' },
+            { id: 'outbound', label: 'Outbound' },
+          ] as const
+        ).map((tab) => {
+          const active = directionFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setDirectionFilter(tab.id)}
+              className={`min-h-[36px] flex-1 rounded-full px-3 text-xs font-semibold transition ${
+                active
+                  ? 'bg-[#22c55e] text-[#090b0e]'
+                  : 'border border-white/10 bg-[#11151c] text-[#9ca3af] hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="h-16 animate-pulse rounded-2xl border border-white/10 bg-[#11151c]"
+            />
+          ))}
+        </div>
+      ) : filteredCorridors.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-[#11151c] p-5 text-center text-xs text-[#9ca3af]">
+          No corridors match your filter.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filteredCorridors.map((corridor, idx) => {
+            const distKm = distanceMap.get(corridor.id);
+            return (
+              <CorridorCard
+                key={corridor.id}
+                corridor={corridor}
+                corridorMap={corridorMap}
+                index={idx}
+                isSelected={corridor.id === selectedId}
+                distanceLabel={
+                  distKm !== undefined && distKm < 30
+                    ? formatDistance(distKm)
+                    : null
+                }
+                onSelect={(c) => setSelectedId(c.id)}
+                onReport={(c) => setReportingCorridor(c)}
+                onFocusBypass={handleFocusCorridor}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
+      <SplashScreen dataReady={!loading} />
+
+      {/* Top Navigation Bar */}
+      <header className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0d1016]/95 px-3 py-2.5 backdrop-blur md:px-5">
+        <div className="flex items-center gap-2.5">
+          <div className="relative h-9 w-9 overflow-hidden rounded-xl border border-white/15 bg-[#fa0001]">
+            <Image
+              src="/logo.png?v=2"
+              alt="JamFree"
+              fill
+              unoptimized
+              sizes="36px"
+              className="object-cover"
+            />
+          </div>
+          <div>
+            <h1 className="text-base font-bold leading-tight tracking-tight text-white">
+              Jam<span className="text-[#22c55e]">Free</span>
+            </h1>
+            <p className="text-[11px] text-[#9ca3af]">Kampala Live Traffic</p>
+          </div>
+        </div>
+
+        {/* Desktop Center Pill Navigation (matches mockup) */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden items-center gap-1 rounded-full border border-white/10 bg-[#11151c] p-1 lg:flex"
+        >
+          {(
+            [
+              { id: 'map', label: 'Live Map', icon: MapIcon },
+              { id: 'roads', label: 'Roads', icon: Route },
+              { id: 'alerts', label: 'Alerts', icon: Bell, badge: alertCorridors.length },
+              { id: 'settings', label: 'Settings', icon: SettingsIcon },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-[#22c55e] text-[#090b0e]'
+                    : 'text-[#9ca3af] hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{item.label}</span>
+                {'badge' in item && item.badge > 0 && (
+                  <span
+                    className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                      active
+                        ? 'bg-[#090b0e]/20 text-[#090b0e]'
+                        : 'bg-[#ef4444] text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Right Controls: Live clock, Driver Mode, Refresh */}
+        <div className="flex items-center gap-2">
+          <div className="hidden items-center gap-1.5 px-2 text-xs text-[#9ca3af] xl:flex">
+            <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
+            <span className="font-medium text-white">Live</span>
+            {clockLabel && <span>{clockLabel}</span>}
+          </div>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            onClick={driverAudio.toggle}
+            disabled={!driverAudio.supported}
+            aria-pressed={driverAudio.enabled}
+            className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              driverAudio.enabled
+                ? 'border-[#22c55e]/60 bg-[#22c55e] text-[#090b0e]'
+                : 'border-white/10 bg-[#11151c] text-[#e5e7eb] hover:border-white/20'
+            }`}
+          >
+            {driverAudio.enabled ? (
+              <Volume2 className="h-4 w-4" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-[#9ca3af]" />
+            )}
+            <span className="hidden sm:inline">Driver Mode</span>
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.93 }}
+            onClick={() => fetchCorridors(true)}
+            aria-label="Refresh traffic status"
+            className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-white/10 bg-[#11151c] text-[#d1d5db] hover:border-white/20"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
+            />
+          </motion.button>
+        </div>
+      </header>
+
+      {/* Driver Mode Active Banner */}
+      {driverAudio.enabled && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#22c55e]/25 bg-[#16a34a]/15 px-4 py-1.5 text-xs text-[#86efac]">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-[#22c55e]" />
+            <span>
+              {driverAudio.speaking
+                ? 'Speaking nearby & jammed corridors…'
+                : 'Driver Mode active — hands-free alerts ready'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={driverAudio.speakBriefing}
+            className="rounded-lg border border-[#22c55e]/40 bg-[#22c55e]/20 px-2.5 py-1 text-[11px] font-semibold text-[#bbf7d0] hover:bg-[#22c55e]/30"
+          >
+            Repeat
+          </button>
+        </div>
+      )}
+
+      {/* MAIN CONTENT */}
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {activeTab === 'map' && (
+          <>
+            {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below (matches phone mockup) */}
+            <div className="flex min-h-0 flex-1 flex-col lg:hidden">
+              <div className="h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
+                <KampalaMap
+                  corridors={corridors}
+                  selectedCorridorId={selectedId}
+                  userLocation={location.coords}
+                  locating={location.state === 'locating'}
+                  lastUpdatedLabel={lastUpdatedLabel}
+                  onSelectCorridor={(c) => setSelectedId(c.id)}
+                  onReportCorridor={(c) => setReportingCorridor(c)}
+                  onRequestLocation={() => location.requestLocation(true)}
+                  layoutKey={`mobile-${activeTab}`}
+                  compactControls
+                />
+              </div>
+
+              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+                {renderLocationTrafficCard(true)}
+                <RoadsOverview corridors={corridors} compact />
+                {renderFilterAndList(true)}
+              </div>
+            </div>
+
+            {/* DESKTOP VIEW (>= 1024px): Prominent Live Map + 3-Column Dashboard below (matches desktop mockup) */}
+            <div className="hidden min-h-0 flex-1 flex-col lg:flex">
+              <div className="h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
+                <KampalaMap
+                  corridors={corridors}
+                  selectedCorridorId={selectedId}
+                  userLocation={location.coords}
+                  locating={location.state === 'locating'}
+                  lastUpdatedLabel={lastUpdatedLabel}
+                  onSelectCorridor={(c) => setSelectedId(c.id)}
+                  onReportCorridor={(c) => setReportingCorridor(c)}
+                  onRequestLocation={() => location.requestLocation(true)}
+                  layoutKey={`desktop-${activeTab}`}
+                />
+              </div>
+
+              <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
+                {/* Left Column: Roads Overview + Location Traffic */}
+                <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+                  <RoadsOverview corridors={corridors} />
+                  {renderLocationTrafficCard(false)}
+                </div>
+
+                {/* Middle Column: Filter Tabs + Road List */}
+                <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
+                  {renderFilterAndList(false)}
+                </div>
+
+                {/* Right Column: Alerts */}
+                <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">
+                      <Bell className="h-4 w-4 text-[#fbbf24]" />
+                      <h2 className="text-sm font-semibold text-white">
+                        Alerts
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('alerts')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
+                    >
+                      <span>See all</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {renderAlertsList(4)}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'roads' && (
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="mx-auto max-w-3xl space-y-3">
+              {renderLocationTrafficCard(false)}
+              {renderFilterAndList(false)}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'alerts' && (
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="mx-auto max-w-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-white">
+                  Active Traffic Alerts ({alertCorridors.length})
+                </h2>
+              </div>
+              {renderAlertsList()}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'settings' && (
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
+            {renderSettingsPanel()}
+          </div>
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation Bar (< 1024px) — matches phone mockup: Map, Alerts (with badge), Settings */}
+      <nav
+        aria-label="Mobile navigation"
+        className="pb-safe z-20 flex shrink-0 items-center justify-around border-t border-white/10 bg-[#0d1016]/95 px-2 pt-2 backdrop-blur lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('map')}
+          className={`flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+            activeTab === 'map' ? 'text-[#22c55e]' : 'text-[#9ca3af]'
+          }`}
+        >
+          <MapIcon className="h-5 w-5" />
+          <span>Map</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('alerts')}
+          className={`relative flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+            activeTab === 'alerts' ? 'text-[#22c55e]' : 'text-[#9ca3af]'
+          }`}
+        >
+          <div className="relative">
+            <Bell className="h-5 w-5" />
+            {alertCorridors.length > 0 && (
+              <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ef4444] px-1 text-[9px] font-bold text-white">
+                {alertCorridors.length}
+              </span>
+            )}
+          </div>
+          <span>Alerts</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          className={`flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+            activeTab === 'settings' ? 'text-[#22c55e]' : 'text-[#9ca3af]'
+          }`}
+        >
+          <SettingsIcon className="h-5 w-5" />
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      {/* 1-Tap Reporting Bottom Sheet / Modal */}
+      <ReportSheet
+        key={reportingCorridor?.id ?? 'closed'}
+        corridor={reportingCorridor}
+        submitting={submitting}
+        onClose={() => setReportingCorridor(null)}
+        onSubmit={handleReportSubmit}
+      />
+    </div>
+  );
+}
