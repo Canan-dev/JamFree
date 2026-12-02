@@ -20,6 +20,44 @@ import { Corridor } from '@/types/traffic';
 const KAMPALA_CENTER: [number, number] = [32.5811, 0.3136]; // [lng, lat]
 const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 
+interface NearbyPlace {
+  id: string;
+  name: string;
+  category: 'hospital' | 'school' | 'fuel' | 'shop' | 'worship' | 'landmark';
+  lat: number;
+  lng: number;
+}
+
+const POI_COLORS: Record<NearbyPlace['category'], string> = {
+  hospital: '#ef4444',
+  school: '#3b82f6',
+  fuel: '#f59e0b',
+  shop: '#10b981',
+  worship: '#8b5cf6',
+  landmark: '#64748b',
+};
+
+function buildPlacesGeoJson(
+  places: NearbyPlace[]
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: 'FeatureCollection',
+    features: places.map((place) => ({
+      type: 'Feature',
+      properties: {
+        id: place.id,
+        name: place.name,
+        category: place.category,
+        color: POI_COLORS[place.category],
+      },
+      geometry: {
+        type: 'Point',
+        coordinates: [place.lng, place.lat],
+      },
+    })),
+  };
+}
+
 interface KampalaMapProps {
   corridors: Corridor[];
   selectedCorridorId: string | null;
@@ -100,6 +138,8 @@ export default function KampalaMap({
   const [activeCardCorridorId, setActiveCardCorridorId] = useState<string | null>(
     null
   );
+  const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
+  const lastPoiKeyRef = useRef<string | null>(null);
 
   const corridorsRef = useRef(corridors);
   const onSelectRef = useRef(onSelectCorridor);
@@ -149,16 +189,48 @@ export default function KampalaMap({
     map.on('load', () => {
       mapLoadedRef.current = true;
 
-      // Remove 3D building extrusion blocks and cluttering building-3d layers when zoomed in
+      // Replace 3D building extrusion blocks with clean 2D flat building footprints
       const style = map.getStyle();
       if (style?.layers) {
+        let buildingSource: string | null = null;
+        let buildingSourceLayer: string | undefined;
+        let firstExtrusionId: string | undefined;
+
         for (const layer of style.layers) {
           if (
             layer.type === 'fill-extrusion' ||
             layer.id.includes('building-3d')
           ) {
+            if (!firstExtrusionId && 'source' in layer) {
+              firstExtrusionId = layer.id;
+              buildingSource = layer.source as string;
+              buildingSourceLayer =
+                'source-layer' in layer
+                  ? (layer['source-layer'] as string)
+                  : undefined;
+            }
             map.setLayoutProperty(layer.id, 'visibility', 'none');
           }
+        }
+
+        if (buildingSource && !map.getLayer('jamfree-buildings-2d')) {
+          map.addLayer(
+            {
+              id: 'jamfree-buildings-2d',
+              type: 'fill',
+              source: buildingSource,
+              ...(buildingSourceLayer
+                ? { 'source-layer': buildingSourceLayer }
+                : {}),
+              minzoom: 14,
+              paint: {
+                'fill-color': '#e5e0d8',
+                'fill-outline-color': '#cec8be',
+                'fill-opacity': 0.85,
+              },
+            },
+            firstExtrusionId
+          );
         }
       }
 
@@ -211,6 +283,44 @@ export default function KampalaMap({
             16,
             ['case', ['==', ['get', 'selected'], 1], 10, 7],
           ],
+        },
+      });
+
+      map.addSource('jamfree-places', {
+        type: 'geojson',
+        data: buildPlacesGeoJson([]),
+      });
+
+      map.addLayer({
+        id: 'jamfree-places-dots',
+        type: 'circle',
+        source: 'jamfree-places',
+        minzoom: 13.2,
+        paint: {
+          'circle-radius': 5.5,
+          'circle-color': ['get', 'color'],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+
+      map.addLayer({
+        id: 'jamfree-places-labels',
+        type: 'symbol',
+        source: 'jamfree-places',
+        minzoom: 13.5,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 11,
+          'text-font': ['Noto Sans Regular'],
+          'text-offset': [0, 1.1],
+          'text-anchor': 'top',
+          'text-max-width': 10,
+        },
+        paint: {
+          'text-color': '#111827',
+          'text-halo-color': '#ffffff',
+          'text-halo-width': 1.5,
         },
       });
 
@@ -278,6 +388,54 @@ export default function KampalaMap({
       | undefined;
     src?.setData(buildCorridorsGeoJson(corridors, selectedCorridorId));
   }, [corridors, selectedCorridorId]);
+
+  // Fetch nearby landmarks (hospitals, schools, fuel, shops) when userLocation updates or map zooms in
+  useEffect(() => {
+    const fetchPlaces = async (lat: number, lng: number) => {
+      const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+      if (lastPoiKeyRef.current === key) return;
+      lastPoiKeyRef.current = key;
+      try {
+        const res = await fetch(`/api/nearby-places?lat=${lat}&lng=${lng}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { places?: NearbyPlace[] };
+        if (Array.isArray(data.places)) {
+          setNearbyPlaces(data.places);
+        }
+      } catch {
+        // ignore network hiccup
+      }
+    };
+
+    if (userLocation) {
+      void fetchPlaces(userLocation.lat, userLocation.lng);
+    }
+
+    const map = mapRef.current;
+    if (!map) return;
+
+    const onMoveEnd = () => {
+      if (map.getZoom() >= 14.2) {
+        const center = map.getCenter();
+        void fetchPlaces(center.lat, center.lng);
+      }
+    };
+
+    map.on('moveend', onMoveEnd);
+    return () => {
+      map.off('moveend', onMoveEnd);
+    };
+  }, [userLocation]);
+
+  // Update nearby places GeoJSON on map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    const src = map.getSource('jamfree-places') as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    src?.setData(buildPlacesGeoJson(nearbyPlaces));
+  }, [nearbyPlaces]);
 
   // Update user location dot
   useEffect(() => {
