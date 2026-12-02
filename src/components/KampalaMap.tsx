@@ -123,6 +123,8 @@ export default function KampalaMap({
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
+    maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
+
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: VECTOR_STYLE_URL,
