@@ -1,8 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { formatDistance, LocationTrafficSummary } from '@/lib/location-traffic';
 import { Corridor } from '@/types/traffic';
+
+export type VoiceSpeed = 'slow' | 'normal' | 'fast';
+
+const SPEED_RATE: Record<VoiceSpeed, number> = {
+  slow: 0.85,
+  normal: 0.98,
+  fast: 1.15,
+};
 
 export function buildDriverBriefing(
   corridors: Corridor[],
@@ -32,7 +46,6 @@ export function buildDriverBriefing(
       );
     }
 
-    // Other nearby roads within 3.5 km (excluding the nearest one already announced)
     const otherNearbyIssues = nearbyIssues
       .filter((i) => i.corridor.id !== current.id)
       .slice(0, 2);
@@ -50,8 +63,10 @@ export function buildDriverBriefing(
       parts.push('All other roads right around you are clear.');
     }
 
-    // Best free bypass road nearby if there is any traffic near them
-    if ((current.status !== 'clear' || otherNearbyIssues.length > 0) && freeRoads.length > 0) {
+    if (
+      (current.status !== 'clear' || otherNearbyIssues.length > 0) &&
+      freeRoads.length > 0
+    ) {
       const bestFree = freeRoads[0];
       parts.push(
         `Best free road nearby: ${bestFree.corridor.name}, ${formatDistance(
@@ -63,7 +78,6 @@ export function buildDriverBriefing(
     return parts.join(' ');
   }
 
-  // Fallback only when GPS location is unavailable
   const jammed = corridors.filter((c) => c.status === 'jammed');
   const slow = corridors.filter((c) => c.status === 'slow');
 
@@ -85,17 +99,17 @@ export function buildDriverBriefing(
 
 const emptySubscribe = () => () => {};
 
-function pickBestVoice(): SpeechSynthesisVoice | null {
+function getSortedEnglishVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return null;
+    return [];
   }
-  const voices = window.speechSynthesis.getVoices();
-  if (voices.length === 0) return null;
-  return (
-    voices.find((v) => v.lang.startsWith('en') && v.localService) ??
-    voices.find((v) => v.lang.startsWith('en')) ??
-    null
-  );
+  const all = window.speechSynthesis.getVoices();
+  const english = all.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  const list = english.length > 0 ? english : all;
+  return [...list].sort((a, b) => {
+    if (a.localService !== b.localService) return a.localService ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
 }
 
 export function useDriverAudio(
@@ -104,11 +118,35 @@ export function useDriverAudio(
 ) {
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
+  const [speed, setSpeed] = useState<VoiceSpeed>('normal');
+
   const supported = useSyncExternalStore(
     emptySubscribe,
     () => typeof window !== 'undefined' && 'speechSynthesis' in window,
     () => false
   );
+
+  useEffect(() => {
+    if (!supported) return;
+
+    const loadVoices = () => {
+      const available = getSortedEnglishVoices();
+      setVoices(available);
+      setSelectedVoiceURI((prev) => {
+        if (prev && available.some((v) => v.voiceURI === prev)) return prev;
+        return available[0]?.voiceURI ?? '';
+      });
+    };
+
+    const raf = window.requestAnimationFrame(loadVoices);
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+    };
+  }, [supported]);
 
   const briefingText = useMemo(
     () => buildDriverBriefing(corridors, locationSummary),
@@ -122,25 +160,43 @@ export function useDriverAudio(
   }, [supported]);
 
   const speakText = useCallback(
-    (text: string) => {
+    (text: string, overrideVoiceURI?: string, overrideSpeed?: VoiceSpeed) => {
       if (!supported) return;
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      const voice = pickBestVoice();
-      if (voice) utterance.voice = voice;
-      utterance.rate = 0.96;
+      const targetURI = overrideVoiceURI ?? selectedVoiceURI;
+      const chosen =
+        voices.find((v) => v.voiceURI === targetURI) ?? voices[0] ?? null;
+      if (chosen) utterance.voice = chosen;
+      utterance.rate = SPEED_RATE[overrideSpeed ?? speed];
       utterance.pitch = 1;
       utterance.onstart = () => setSpeaking(true);
       utterance.onend = () => setSpeaking(false);
       utterance.onerror = () => setSpeaking(false);
       window.speechSynthesis.speak(utterance);
     },
-    [supported]
+    [selectedVoiceURI, speed, supported, voices]
   );
 
   const speakBriefing = useCallback(() => {
     speakText(briefingText);
   }, [briefingText, speakText]);
+
+  const selectVoice = useCallback(
+    (voiceURI: string) => {
+      setSelectedVoiceURI(voiceURI);
+      speakText('JamFree Driver Mode voice updated.', voiceURI);
+    },
+    [speakText]
+  );
+
+  const changeSpeed = useCallback(
+    (nextSpeed: VoiceSpeed) => {
+      setSpeed(nextSpeed);
+      speakText(`Voice speed set to ${nextSpeed}.`, undefined, nextSpeed);
+    },
+    [speakText]
+  );
 
   const toggle = useCallback(() => {
     if (!supported) return;
@@ -154,7 +210,6 @@ export function useDriverAudio(
     });
   }, [supported]);
 
-  // Speak when Driver Mode turns ON or when the user's nearby briefing changes meaningfully
   useEffect(() => {
     if (enabled) {
       const timer = window.setTimeout(() => {
@@ -176,8 +231,13 @@ export function useDriverAudio(
     enabled,
     speaking,
     supported,
+    voices,
+    selectedVoiceURI,
+    speed,
     briefingText,
     toggle,
+    selectVoice,
+    changeSpeed,
     speakBriefing,
     speakText,
     stop,

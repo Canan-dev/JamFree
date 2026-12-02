@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CorridorCard } from '@/components/CorridorCard';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SplashScreen } from '@/components/SplashScreen';
-import { useDriverAudio } from '@/hooks/useDriverAudio';
+import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
 import {
   analyzeLocationTraffic,
@@ -465,9 +465,26 @@ export function JamFreeApp() {
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-[#11151c] p-4">
-        <h2 className="text-sm font-semibold text-white">
-          Driver Mode & Voice
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Driver Mode & Voice
+            </h2>
+            <p className="mt-0.5 text-[11px] text-[#9ca3af]">
+              Choose how Driver Mode speaks when announcing nearby traffic
+            </p>
+          </div>
+          {driverAudio.supported && (
+            <button
+              type="button"
+              onClick={driverAudio.speakBriefing}
+              className="min-h-[34px] shrink-0 rounded-xl bg-[#22c55e] px-3 py-1.5 text-xs font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
+            >
+              Test Voice
+            </button>
+          )}
+        </div>
+
         <div className="mt-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-medium text-white">
@@ -488,6 +505,82 @@ export function JamFreeApp() {
           >
             {autoSpeakLocation ? 'On' : 'Off'}
           </button>
+        </div>
+
+        {/* Speaking Speed */}
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9ca3af]">
+            Speaking Speed
+          </p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'slow', label: 'Clear & Slow' },
+                { id: 'normal', label: 'Normal' },
+                { id: 'fast', label: 'Fast' },
+              ] as { id: VoiceSpeed; label: string }[]
+            ).map((opt) => {
+              const active = driverAudio.speed === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => driverAudio.changeSpeed(opt.id)}
+                  className={`min-h-[38px] rounded-xl border px-3 text-xs font-semibold transition ${
+                    active
+                      ? 'border-[#22c55e]/60 bg-[#16a34a]/20 text-[#4ade80]'
+                      : 'border-white/10 bg-[#171c25] text-[#d1d5db] hover:border-white/20'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Clickable Voices List */}
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9ca3af]">
+            Driver Mode Voice ({driverAudio.voices.length})
+          </p>
+          {driverAudio.voices.length === 0 ? (
+            <p className="mt-2 text-xs text-[#6b7280]">
+              Using your device default speech voice.
+            </p>
+          ) : (
+            <div className="jamfree-scroll mt-2 grid max-h-56 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              {driverAudio.voices.map((voice) => {
+                const active = driverAudio.selectedVoiceURI === voice.voiceURI;
+                return (
+                  <button
+                    key={voice.voiceURI}
+                    type="button"
+                    onClick={() => driverAudio.selectVoice(voice.voiceURI)}
+                    className={`flex min-h-[42px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                      active
+                        ? 'border-[#22c55e]/60 bg-[#16a34a]/15 text-white'
+                        : 'border-white/10 bg-[#171c25] text-[#d1d5db] hover:border-white/20'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold">
+                        {voice.name}
+                      </p>
+                      <p className="truncate text-[10px] text-[#9ca3af]">
+                        {voice.lang}
+                      </p>
+                    </div>
+                    <Volume2
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        active ? 'text-[#4ade80]' : 'text-[#6b7280]'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -683,55 +776,6 @@ export function JamFreeApp() {
           </motion.button>
         </div>
       </header>
-
-      {/* Driver Mode Co-Pilot Banner */}
-      {driverAudio.enabled && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#22c55e]/30 bg-[#111914] px-3 py-2 text-xs md:px-5">
-          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <span
-              className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
-                driverAudio.speaking
-                  ? 'animate-ping bg-[#4ade80]'
-                  : 'bg-[#22c55e]'
-              }`}
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#4ade80]">
-                  Driver Co-Pilot
-                </span>
-                <span className="text-[10px] text-[#86efac]">
-                  {driverAudio.speaking
-                    ? 'Speaking nearby roads…'
-                    : 'Listening to your area'}
-                </span>
-              </div>
-              <p className="mt-0.5 line-clamp-2 text-[11px] text-[#e5e7eb]">
-                {driverAudio.briefingText}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={driverAudio.speakBriefing}
-              className="min-h-[34px] rounded-lg border border-[#22c55e]/40 bg-[#16a34a]/25 px-3 py-1 text-[11px] font-semibold text-[#bbf7d0] transition hover:bg-[#16a34a]/40"
-            >
-              Repeat
-            </button>
-            {driverAudio.speaking && (
-              <button
-                type="button"
-                onClick={driverAudio.stop}
-                className="min-h-[34px] rounded-lg border border-white/15 bg-[#171c25] px-2.5 py-1 text-[11px] font-medium text-[#d1d5db] hover:text-white"
-              >
-                Stop
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
