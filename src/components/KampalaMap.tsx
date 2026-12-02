@@ -133,7 +133,7 @@ export default function KampalaMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapLoadedRef = useRef(false);
-  const lastCenteredUserRef = useRef<string | null>(null);
+  const shouldCenterOnUserRef = useRef(true);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [bearing, setBearing] = useState(0);
@@ -192,6 +192,14 @@ export default function KampalaMap({
 
     map.on('rotate', () => {
       setBearing(Math.round(map.getBearing()));
+    });
+
+    // If the user manually drags or zooms the map, stop auto-centering on GPS updates
+    map.on('dragstart', () => {
+      shouldCenterOnUserRef.current = false;
+    });
+    map.on('wheel', () => {
+      shouldCenterOnUserRef.current = false;
     });
 
     map.on('load', () => {
@@ -592,22 +600,21 @@ export default function KampalaMap({
     };
   }, [layoutKey, isFullscreen]);
 
-  // Fly to selected corridor
+  // Fly to selected corridor (and stop auto-centering on user so map stays where they chose)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedCorridor) return;
     const [lat, lng] = selectedCorridor.center;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    shouldCenterOnUserRef.current = false;
     map.flyTo({ center: [lng, lat], zoom: 14.2, duration: 650 });
   }, [selectedCorridor]);
 
-  // Fly to user location on first acquisition
+  // Fly to user location ONLY on initial open or when user explicitly clicks Locate
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !userLocation) return;
-    const key = `${userLocation.lat.toFixed(4)},${userLocation.lng.toFixed(4)}`;
-    if (lastCenteredUserRef.current === key) return;
-    lastCenteredUserRef.current = key;
+    if (!map || !userLocation || !shouldCenterOnUserRef.current) return;
+    shouldCenterOnUserRef.current = false;
     map.flyTo({
       center: [userLocation.lng, userLocation.lat],
       zoom: 14.5,
@@ -650,11 +657,12 @@ export default function KampalaMap({
   }, []);
 
   const handleLocateClick = () => {
-    lastCenteredUserRef.current = null;
+    shouldCenterOnUserRef.current = true;
     if (userLocation && mapRef.current) {
+      shouldCenterOnUserRef.current = false;
       mapRef.current.flyTo({
         center: [userLocation.lng, userLocation.lat],
-        zoom: 15.5,
+        zoom: 15.2,
         duration: 600,
       });
     }

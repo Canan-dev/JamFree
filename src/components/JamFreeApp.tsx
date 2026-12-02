@@ -142,25 +142,6 @@ export function JamFreeApp() {
 
   const driverAudio = useDriverAudio(corridors, locationSummary);
 
-  // Speak nearby traffic automatically when user first activates location (if enabled)
-  useEffect(() => {
-    if (
-      autoSpeakLocation &&
-      locationSummary &&
-      driverAudio.enabled &&
-      !driverAudio.speaking
-    ) {
-      driverAudio.speakText(
-        `${locationSummary.headline}. ${locationSummary.detail}`
-      );
-    }
-    // Only trigger when nearest corridor ID or status changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    locationSummary?.nearest.corridor.id,
-    locationSummary?.nearest.corridor.status,
-  ]);
-
   const corridorMap = useMemo(
     () => new Map(corridors.map((c) => [c.id, c])),
     [corridors]
@@ -703,24 +684,52 @@ export function JamFreeApp() {
         </div>
       </header>
 
-      {/* Driver Mode Active Banner */}
+      {/* Driver Mode Co-Pilot Banner */}
       {driverAudio.enabled && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#22c55e]/25 bg-[#16a34a]/15 px-4 py-1.5 text-xs text-[#86efac]">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-[#22c55e]" />
-            <span>
-              {driverAudio.speaking
-                ? 'Speaking nearby & jammed corridors…'
-                : 'Driver Mode active — hands-free alerts ready'}
-            </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#22c55e]/30 bg-[#111914] px-3 py-2 text-xs md:px-5">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span
+              className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
+                driverAudio.speaking
+                  ? 'animate-ping bg-[#4ade80]'
+                  : 'bg-[#22c55e]'
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#4ade80]">
+                  Driver Co-Pilot
+                </span>
+                <span className="text-[10px] text-[#86efac]">
+                  {driverAudio.speaking
+                    ? 'Speaking nearby roads…'
+                    : 'Listening to your area'}
+                </span>
+              </div>
+              <p className="mt-0.5 line-clamp-2 text-[11px] text-[#e5e7eb]">
+                {driverAudio.briefingText}
+              </p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={driverAudio.speakBriefing}
-            className="rounded-lg border border-[#22c55e]/40 bg-[#22c55e]/20 px-2.5 py-1 text-[11px] font-semibold text-[#bbf7d0] hover:bg-[#22c55e]/30"
-          >
-            Repeat
-          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={driverAudio.speakBriefing}
+              className="min-h-[34px] rounded-lg border border-[#22c55e]/40 bg-[#16a34a]/25 px-3 py-1 text-[11px] font-semibold text-[#bbf7d0] transition hover:bg-[#16a34a]/40"
+            >
+              Repeat
+            </button>
+            {driverAudio.speaking && (
+              <button
+                type="button"
+                onClick={driverAudio.stop}
+                className="min-h-[34px] rounded-lg border border-white/15 bg-[#171c25] px-2.5 py-1 text-[11px] font-medium text-[#d1d5db] hover:text-white"
+              >
+                Stop
+              </button>
+            )}
+          </div>
         </div>
       )}
 

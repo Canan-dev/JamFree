@@ -21,6 +21,7 @@ export interface FreeRoadOption {
 
 export interface LocationTrafficSummary {
   nearest: NearbyCorridorMatch;
+  nearbyCorridors: NearbyCorridorMatch[];
   nearbyIssues: NearbyCorridorMatch[];
   freeRoads: FreeRoadOption[];
   outsideKampala: boolean;
@@ -139,11 +140,12 @@ export function analyzeLocationTraffic(
   const nearest = ranked[0];
   const outsideKampala = nearest.distanceKm > 25;
 
-  const nearbyIssues = ranked
+  const nearbyCorridors = ranked.filter((item) => item.distanceKm <= 3.5);
+
+  const nearbyIssues = nearbyCorridors
     .filter(
       (item) =>
-        item.distanceKm <= 3.5 &&
-        (item.corridor.status === 'jammed' || item.corridor.status === 'slow')
+        item.corridor.status === 'jammed' || item.corridor.status === 'slow'
     )
     .slice(0, 3);
 
@@ -196,6 +198,7 @@ export function analyzeLocationTraffic(
   if (outsideKampala) {
     return {
       nearest,
+      nearbyCorridors: [],
       nearbyIssues: [],
       freeRoads,
       outsideKampala: true,
@@ -209,6 +212,7 @@ export function analyzeLocationTraffic(
     const bypass = freeRoads[0];
     return {
       nearest,
+      nearbyCorridors,
       nearbyIssues,
       freeRoads,
       outsideKampala: false,
@@ -223,6 +227,7 @@ export function analyzeLocationTraffic(
     const causePart = corridor.cause ? ` (${corridor.cause})` : '';
     return {
       nearest,
+      nearbyCorridors,
       nearbyIssues,
       freeRoads,
       outsideKampala: false,
@@ -235,6 +240,7 @@ export function analyzeLocationTraffic(
     const issue = nearbyIssues[0];
     return {
       nearest,
+      nearbyCorridors,
       nearbyIssues,
       freeRoads,
       outsideKampala: false,
@@ -247,6 +253,7 @@ export function analyzeLocationTraffic(
 
   return {
     nearest,
+    nearbyCorridors,
     nearbyIssues,
     freeRoads,
     outsideKampala: false,
