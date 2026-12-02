@@ -4,10 +4,10 @@
     "name": "Entebbe Rd",
     "segment": "Zana to Clock Tower",
     "direction": "inbound",
-    "status": "jammed",
+    "status": "clear",
     "baselineStatus": "clear",
-    "cause": "Rush Hour",
-    "updatedAt": "2026-12-01T23:56:58.127Z",
+    "cause": null,
+    "updatedAt": "2026-12-02T00:54:39.029Z",
     "center": [
       0.289,
       32.573
@@ -2152,10 +2152,10 @@
     "name": "Masaka Rd",
     "segment": "Busega to Natete",
     "direction": "inbound",
-    "status": "slow",
+    "status": "clear",
     "baselineStatus": "clear",
-    "cause": "Roadworks",
-    "updatedAt": "2026-12-01T23:50:58.127Z",
+    "cause": null,
+    "updatedAt": "2026-12-02T00:36:12.905Z",
     "center": [
       0.299,
       32.522
@@ -4496,10 +4496,10 @@
     "name": "Jinja Rd",
     "segment": "Spear Motors to Nakawa",
     "direction": "inbound",
-    "status": "jammed",
+    "status": "clear",
     "baselineStatus": "clear",
-    "cause": "Accident",
-    "updatedAt": "2026-12-01T23:58:58.127Z",
+    "cause": null,
+    "updatedAt": "2026-12-02T00:54:39.029Z",
     "center": [
       0.328,
       32.615
@@ -10760,10 +10760,10 @@
     "name": "Gayaza Rd",
     "segment": "Kalerwe to Kubiri",
     "direction": "inbound",
-    "status": "slow",
+    "status": "clear",
     "baselineStatus": "clear",
-    "cause": "Checkpoint",
-    "updatedAt": "2026-12-01T23:53:58.127Z",
+    "cause": null,
+    "updatedAt": "2026-12-02T00:39:13.104Z",
     "center": [
       0.351,
       32.581
@@ -11600,10 +11600,10 @@
     "name": "Namirembe Rd / Kafumbe Mukasa Rd",
     "segment": "Bakuli to CBD",
     "direction": "inbound",
-    "status": "jammed",
+    "status": "clear",
     "baselineStatus": "clear",
-    "cause": "VIP Convoy",
-    "updatedAt": "2026-12-01T23:59:58.127Z",
+    "cause": null,
+    "updatedAt": "2026-12-02T00:54:39.029Z",
     "center": [
       0.314,
       32.569

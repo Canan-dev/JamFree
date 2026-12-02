@@ -63,6 +63,16 @@ export function JamFreeApp() {
 
   const location = useUserLocation();
 
+  // Auto-locate user as soon as JamFree opens
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      location.requestLocation(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // Run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const formatUpdatedLabel = useCallback((timestampMs: number | null) => {
     if (!timestampMs) return 'Updating…';
     const diffSec = Math.max(1, Math.floor((Date.now() - timestampMs) / 1000));
@@ -330,6 +340,43 @@ export function JamFreeApp() {
             </button>
           </div>
         </div>
+
+        {locationSummary.freeRoads.length > 0 && (
+          <div className="mt-2.5 rounded-xl border border-[#22c55e]/25 bg-[#16a34a]/10 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4ade80]">
+                Free Roads You Can Use
+              </span>
+              <span className="text-[10px] text-[#86efac]">Tap to view</span>
+            </div>
+            <div className="space-y-1.5">
+              {locationSummary.freeRoads.map((opt) => (
+                <button
+                  key={opt.corridor.id}
+                  type="button"
+                  onClick={() => handleFocusCorridor(opt.corridor.id)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg bg-[#090b0e]/75 px-2.5 py-1.5 text-left transition hover:bg-[#171c25]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#22c55e]" />
+                      <span className="truncate">{opt.corridor.name}</span>
+                      <span className="shrink-0 text-[10px] font-normal text-[#9ca3af]">
+                        • {formatDistance(opt.distanceKm)}
+                      </span>
+                    </div>
+                    <p className="truncate text-[11px] text-[#9ca3af]">
+                      {opt.hint}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full border border-[#22c55e]/30 bg-[#16a34a]/20 px-2 py-0.5 text-[10px] font-semibold text-[#4ade80]">
+                    Free
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   };

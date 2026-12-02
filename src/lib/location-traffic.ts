@@ -13,9 +13,16 @@ export interface NearbyCorridorMatch {
   distanceKm: number;
 }
 
+export interface FreeRoadOption {
+  corridor: Corridor;
+  distanceKm: number;
+  hint: string;
+}
+
 export interface LocationTrafficSummary {
   nearest: NearbyCorridorMatch;
   nearbyIssues: NearbyCorridorMatch[];
+  freeRoads: FreeRoadOption[];
   outsideKampala: boolean;
   headline: string;
   detail: string;
@@ -140,6 +147,49 @@ export function analyzeLocationTraffic(
     )
     .slice(0, 3);
 
+  // Build list of Free (Clear) roads the user can take to pass through traffic
+  const byId = new Map(ranked.map((r) => [r.corridor.id, r]));
+  const freeRoads: FreeRoadOption[] = [];
+  const addedFreeIds = new Set<string>();
+
+  // 1. Prioritize direct clear bypasses of the nearest road (or nearby jammed roads)
+  const issueSources =
+    nearest.corridor.status !== 'clear'
+      ? [nearest.corridor, ...nearbyIssues.map((i) => i.corridor)]
+      : nearbyIssues.map((i) => i.corridor);
+
+  for (const issueCorridor of issueSources) {
+    for (const bypass of issueCorridor.bypasses) {
+      if (addedFreeIds.has(bypass.corridorId)) continue;
+      const match = byId.get(bypass.corridorId);
+      if (match && match.corridor.status === 'clear') {
+        addedFreeIds.add(bypass.corridorId);
+        freeRoads.push({
+          corridor: match.corridor,
+          distanceKm: match.distanceKm,
+          hint: bypass.hint,
+        });
+      }
+    }
+  }
+
+  // 2. Fill up to 3 nearest Clear roads overall if needed
+  for (const item of ranked) {
+    if (freeRoads.length >= 3) break;
+    if (
+      item.corridor.status === 'clear' &&
+      !addedFreeIds.has(item.corridor.id) &&
+      item.corridor.id !== nearest.corridor.id
+    ) {
+      addedFreeIds.add(item.corridor.id);
+      freeRoads.push({
+        corridor: item.corridor,
+        distanceKm: item.distanceKm,
+        hint: item.corridor.segment,
+      });
+    }
+  }
+
   const { corridor } = nearest;
   const distText = formatDistance(nearest.distanceKm);
 
@@ -147,6 +197,7 @@ export function analyzeLocationTraffic(
     return {
       nearest,
       nearbyIssues: [],
+      freeRoads,
       outsideKampala: true,
       headline: `You are ${Math.round(nearest.distanceKm)} km from Kampala`,
       detail: `Closest monitored road is ${corridor.name} (${corridor.segment}), currently ${corridor.status.toUpperCase()}.`,
@@ -155,14 +206,15 @@ export function analyzeLocationTraffic(
 
   if (corridor.status === 'jammed') {
     const causePart = corridor.cause ? ` due to ${corridor.cause}` : '';
-    const bypass = corridor.bypasses[0];
+    const bypass = freeRoads[0];
     return {
       nearest,
       nearbyIssues,
+      freeRoads,
       outsideKampala: false,
       headline: `Heavy traffic near you on ${corridor.name}`,
       detail: `${corridor.segment} (${distText}) is jammed${causePart}.${
-        bypass ? ` Try ${bypass.name}: ${bypass.hint}.` : ''
+        bypass ? ` Free road: ${bypass.corridor.name} (${bypass.hint}).` : ''
       }`,
     };
   }
@@ -172,6 +224,7 @@ export function analyzeLocationTraffic(
     return {
       nearest,
       nearbyIssues,
+      freeRoads,
       outsideKampala: false,
       headline: `Slow flow near you on ${corridor.name}`,
       detail: `${corridor.segment} (${distText}) is moving slowly${causePart}.`,
@@ -183,6 +236,7 @@ export function analyzeLocationTraffic(
     return {
       nearest,
       nearbyIssues,
+      freeRoads,
       outsideKampala: false,
       headline: `${corridor.name} near you is Clear`,
       detail: `Watch out: ${issue.corridor.name} (${formatDistance(
@@ -194,6 +248,7 @@ export function analyzeLocationTraffic(
   return {
     nearest,
     nearbyIssues,
+    freeRoads,
     outsideKampala: false,
     headline: `Traffic near you is Clear on ${corridor.name}`,
     detail: `${corridor.segment} (${distText}) is flowing smoothly.`,
