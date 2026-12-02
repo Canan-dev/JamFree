@@ -131,7 +131,7 @@ export default function KampalaMap({
       center: KAMPALA_CENTER,
       zoom: 12.6,
       minZoom: 10,
-      maxZoom: 20,
+      maxZoom: 18,
       pitch: 0,
       bearing: 0,
       dragRotate: true,
@@ -148,6 +148,19 @@ export default function KampalaMap({
 
     map.on('load', () => {
       mapLoadedRef.current = true;
+
+      // Remove 3D building extrusion blocks and cluttering building-3d layers when zoomed in
+      const style = map.getStyle();
+      if (style?.layers) {
+        for (const layer of style.layers) {
+          if (
+            layer.type === 'fill-extrusion' ||
+            layer.id.includes('building-3d')
+          ) {
+            map.setLayoutProperty(layer.id, 'visibility', 'none');
+          }
+        }
+      }
 
       map.addSource('jamfree-corridors', {
         type: 'geojson',
