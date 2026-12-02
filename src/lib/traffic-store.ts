@@ -45,7 +45,17 @@ async function readStore(): Promise<Corridor[]> {
     const raw = await fs.readFile(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Corridor[];
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      const storedById = new Map(parsed.map((c) => [c.id, c]));
+      return INITIAL_KAMPALA_CORRIDORS.map((seed) => {
+        const existing = storedById.get(seed.id);
+        if (!existing) return seed;
+        return {
+          ...seed,
+          status: existing.status,
+          cause: existing.cause,
+          updatedAt: existing.updatedAt,
+        };
+      });
     }
   } catch {
     // First run or unreadable file: seed with Kampala corridors
