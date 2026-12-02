@@ -229,6 +229,15 @@ export default function KampalaMap({
             }
             map.setLayoutProperty(layer.id, 'visibility', 'none');
           }
+          // Clean up built-in symbol halos so labels don't look blurry or shadowed
+          if (layer.type === 'symbol') {
+            try {
+              map.setPaintProperty(layer.id, 'text-halo-blur', 0);
+              map.setPaintProperty(layer.id, 'text-halo-width', 1.2);
+            } catch {
+              // ignore non-text symbol layers
+            }
+          }
         }
 
         if (buildingSource && !map.getLayer('jamfree-buildings-2d')) {
@@ -392,8 +401,8 @@ export default function KampalaMap({
             15.2,
             ['get', 'labelText'],
           ],
-          'text-size': 11,
-          'text-font': ['Noto Sans Regular'],
+          'text-size': 11.5,
+          'text-font': ['Noto Sans Bold'],
           'text-offset': [0, 1.15],
           'text-anchor': 'top',
           'text-max-width': 11,
@@ -401,8 +410,9 @@ export default function KampalaMap({
         },
         paint: {
           'text-color': '#ffffff',
-          'text-halo-color': '#090b0e',
-          'text-halo-width': 2,
+          'text-halo-color': 'rgba(9, 11, 14, 0.92)',
+          'text-halo-width': 1.25,
+          'text-halo-blur': 0,
         },
       });
 
@@ -642,10 +652,11 @@ export default function KampalaMap({
   }, []);
 
   const handleLocateClick = () => {
+    lastCenteredUserRef.current = null;
     if (userLocation && mapRef.current) {
       mapRef.current.flyTo({
         center: [userLocation.lng, userLocation.lat],
-        zoom: 14.5,
+        zoom: 15.5,
         duration: 600,
       });
     }

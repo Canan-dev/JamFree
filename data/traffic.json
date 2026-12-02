@@ -5356,10 +5356,10 @@
     "name": "Gaba Rd",
     "segment": "Kansanga to Clock Tower",
     "direction": "inbound",
-    "status": "slow",
+    "status": "clear",
     "baselineStatus": "clear",
-    "cause": "Flooding",
-    "updatedAt": "2026-12-01T23:44:58.127Z",
+    "cause": null,
+    "updatedAt": "2026-12-02T00:30:05.076Z",
     "center": [
       0.296,
       32.594

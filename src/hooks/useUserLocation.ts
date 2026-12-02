@@ -73,16 +73,16 @@ export function useUserLocation() {
       setState('locating');
       setErrorMessage(null);
 
-      // Fast initial fix (network/Wi-Fi/cached) so the map jumps to the user right away
+      // Request high-accuracy fresh position (no stale 2-minute cache, no coarse IP-only fallback)
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
-        () => {
-          // If fast lookup fails, high-accuracy watch below will still try and report errors
+        (err) => {
+          if (!enableWatch) handleError(err);
         },
         {
-          enableHighAccuracy: false,
-          timeout: 2_500,
-          maximumAge: 120_000,
+          enableHighAccuracy: true,
+          timeout: 8_000,
+          maximumAge: 5_000,
         }
       );
 
@@ -94,16 +94,10 @@ export function useUserLocation() {
           handleError,
           {
             enableHighAccuracy: true,
-            maximumAge: 15_000,
+            maximumAge: 0,
             timeout: 12_000,
           }
         );
-      } else {
-        navigator.geolocation.getCurrentPosition(handleSuccess, handleError, {
-          enableHighAccuracy: true,
-          timeout: 8_000,
-          maximumAge: 30_000,
-        });
       }
     },
     [handleError, handleSuccess, stopWatch]
