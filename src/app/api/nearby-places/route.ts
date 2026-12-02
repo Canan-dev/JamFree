@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 export interface NearbyPlace {
   id: string;
   name: string;
+  typeLabel: string;
   category: 'hospital' | 'school' | 'fuel' | 'shop' | 'worship' | 'landmark';
   lat: number;
   lng: number;
@@ -16,10 +17,23 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 120_000;
 
-function classifyPlace(tags: Record<string, string | undefined>): NearbyPlace['category'] {
+function formatTagLabel(raw: string): string {
+  return raw
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function classifyPlace(tags: Record<string, string | undefined>): {
+  category: NearbyPlace['category'];
+  typeLabel: string;
+} {
   const amenity = tags.amenity ?? '';
   const healthcare = tags.healthcare ?? '';
   const shop = tags.shop ?? '';
+  const tourism = tags.tourism ?? '';
+  const office = tags.office ?? '';
+  const building = tags.building ?? '';
+  const leisure = tags.leisure ?? '';
 
   if (
     amenity === 'hospital' ||
@@ -28,7 +42,10 @@ function classifyPlace(tags: Record<string, string | undefined>): NearbyPlace['c
     amenity === 'pharmacy' ||
     healthcare !== ''
   ) {
-    return 'hospital';
+    return {
+      category: 'hospital',
+      typeLabel: formatTagLabel(amenity || healthcare || 'Hospital'),
+    };
   }
   if (
     amenity === 'school' ||
@@ -36,13 +53,23 @@ function classifyPlace(tags: Record<string, string | undefined>): NearbyPlace['c
     amenity === 'college' ||
     amenity === 'kindergarten'
   ) {
-    return 'school';
+    return {
+      category: 'school',
+      typeLabel: formatTagLabel(amenity),
+    };
   }
   if (amenity === 'fuel' || amenity === 'charging_station') {
-    return 'fuel';
+    return {
+      category: 'fuel',
+      typeLabel: 'Fuel Station',
+    };
   }
   if (amenity === 'place_of_worship') {
-    return 'worship';
+    const religion = tags.religion ? formatTagLabel(tags.religion) : '';
+    return {
+      category: 'worship',
+      typeLabel: religion ? `${religion} Worship` : 'Place of Worship',
+    };
   }
   if (
     shop !== '' ||
@@ -50,9 +77,24 @@ function classifyPlace(tags: Record<string, string | undefined>): NearbyPlace['c
     amenity === 'bank' ||
     amenity === 'restaurant'
   ) {
-    return 'shop';
+    return {
+      category: 'shop',
+      typeLabel: formatTagLabel(shop || amenity),
+    };
   }
-  return 'landmark';
+  if (tourism !== '') {
+    return { category: 'landmark', typeLabel: formatTagLabel(tourism) };
+  }
+  if (office !== '') {
+    return { category: 'landmark', typeLabel: `${formatTagLabel(office)} Office` };
+  }
+  if (leisure !== '') {
+    return { category: 'landmark', typeLabel: formatTagLabel(leisure) };
+  }
+  if (building !== '' && building !== 'yes') {
+    return { category: 'landmark', typeLabel: formatTagLabel(building) };
+  }
+  return { category: 'landmark', typeLabel: 'Building' };
 }
 
 export async function GET(req: NextRequest) {
@@ -72,14 +114,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ places: cached.places });
   }
 
-  const radiusMeters = 1100;
+  const radiusMeters = 1000;
   const query = `
     [out:json][timeout:8];
     (
-      nwr["amenity"~"hospital|clinic|pharmacy|school|university|college|fuel|marketplace|bank|place_of_worship|police"](around:${radiusMeters},${lat},${lng});
-      nwr["shop"~"supermarket|mall"](around:${radiusMeters},${lat},${lng});
+      nwr["amenity"~"hospital|clinic|pharmacy|school|university|college|fuel|marketplace|bank|place_of_worship|police|restaurant"](around:${radiusMeters},${lat},${lng});
+      nwr["shop"~"supermarket|mall|department_store"](around:${radiusMeters},${lat},${lng});
+      nwr["tourism"~"hotel|guest_house|hostel"](around:${radiusMeters},${lat},${lng});
+      nwr["building"]["name"](around:${radiusMeters},${lat},${lng});
+      nwr["office"]["name"](around:${radiusMeters},${lat},${lng});
     );
-    out center 45;
+    out center 75;
   `;
 
   try {
@@ -117,15 +162,17 @@ export async function GET(req: NextRequest) {
       if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) continue;
 
       seenNames.add(name.toLowerCase());
+      const { category, typeLabel } = classifyPlace(el.tags ?? {});
       places.push({
         id: `${el.type}-${el.id}`,
         name,
-        category: classifyPlace(el.tags ?? {}),
+        typeLabel,
+        category,
         lat: pLat as number,
         lng: pLng as number,
       });
 
-      if (places.length >= 35) break;
+      if (places.length >= 65) break;
     }
 
     cache.set(cacheKey, {

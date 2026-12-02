@@ -23,6 +23,7 @@ const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 interface NearbyPlace {
   id: string;
   name: string;
+  typeLabel: string;
   category: 'hospital' | 'school' | 'fuel' | 'shop' | 'worship' | 'landmark';
   lat: number;
   lng: number;
@@ -34,7 +35,7 @@ const POI_COLORS: Record<NearbyPlace['category'], string> = {
   fuel: '#f59e0b',
   shop: '#10b981',
   worship: '#8b5cf6',
-  landmark: '#64748b',
+  landmark: '#475569',
 };
 
 function buildPlacesGeoJson(
@@ -47,6 +48,8 @@ function buildPlacesGeoJson(
       properties: {
         id: place.id,
         name: place.name,
+        typeLabel: place.typeLabel,
+        labelText: `${place.name}\n${place.typeLabel}`,
         category: place.category,
         color: POI_COLORS[place.category],
       },
@@ -138,6 +141,11 @@ export default function KampalaMap({
   const [activeCardCorridorId, setActiveCardCorridorId] = useState<string | null>(
     null
   );
+  const [activePlace, setActivePlace] = useState<{
+    name: string;
+    typeLabel: string;
+    color: string;
+  } | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
   const lastPoiKeyRef = useRef<string | null>(null);
 
@@ -222,11 +230,28 @@ export default function KampalaMap({
               ...(buildingSourceLayer
                 ? { 'source-layer': buildingSourceLayer }
                 : {}),
+              minzoom: 13.5,
+              paint: {
+                'fill-color': '#e2ddd4',
+                'fill-opacity': 0.9,
+              },
+            },
+            firstExtrusionId
+          );
+
+          map.addLayer(
+            {
+              id: 'jamfree-buildings-2d-outline',
+              type: 'line',
+              source: buildingSource,
+              ...(buildingSourceLayer
+                ? { 'source-layer': buildingSourceLayer }
+                : {}),
               minzoom: 14,
               paint: {
-                'fill-color': '#e5e0d8',
-                'fill-outline-color': '#cec8be',
-                'fill-opacity': 0.85,
+                'line-color': '#b8b1a4',
+                'line-width': 1,
+                'line-opacity': 0.85,
               },
             },
             firstExtrusionId
@@ -295,9 +320,17 @@ export default function KampalaMap({
         id: 'jamfree-places-dots',
         type: 'circle',
         source: 'jamfree-places',
-        minzoom: 13.2,
+        minzoom: 13,
         paint: {
-          'circle-radius': 5.5,
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            13,
+            4.5,
+            17,
+            7,
+          ],
           'circle-color': ['get', 'color'],
           'circle-stroke-width': 2,
           'circle-stroke-color': '#ffffff',
@@ -308,20 +341,47 @@ export default function KampalaMap({
         id: 'jamfree-places-labels',
         type: 'symbol',
         source: 'jamfree-places',
-        minzoom: 13.5,
+        minzoom: 13.3,
         layout: {
-          'text-field': ['get', 'name'],
+          'text-field': [
+            'step',
+            ['zoom'],
+            ['get', 'name'],
+            15.2,
+            ['get', 'labelText'],
+          ],
           'text-size': 11,
           'text-font': ['Noto Sans Regular'],
-          'text-offset': [0, 1.1],
+          'text-offset': [0, 1.15],
           'text-anchor': 'top',
-          'text-max-width': 10,
+          'text-max-width': 11,
+          'text-allow-overlap': false,
         },
         paint: {
           'text-color': '#111827',
           'text-halo-color': '#ffffff',
-          'text-halo-width': 1.5,
+          'text-halo-width': 1.8,
         },
+      });
+
+      map.on('mouseenter', 'jamfree-places-dots', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'jamfree-places-dots', () => {
+        map.getCanvas().style.cursor = '';
+      });
+      map.on('click', 'jamfree-places-dots', (e) => {
+        const props = e.features?.[0]?.properties as
+          | { name?: string; typeLabel?: string; color?: string }
+          | undefined;
+        if (props?.name) {
+          setActiveCardCorridorId(null);
+          setActivePlace({
+            name: props.name,
+            typeLabel: props.typeLabel ?? 'Building',
+            color: props.color ?? '#475569',
+          });
+        }
       });
 
       map.addSource('jamfree-user', {
@@ -666,6 +726,34 @@ export default function KampalaMap({
           className={`h-4 w-4 ${locating ? 'animate-spin text-[#4ade80]' : ''}`}
         />
       </button>
+
+      {/* Floating Building / Place Info Card when a building/POI is clicked */}
+      {activePlace && !activeCardCorridor && (
+        <div className="absolute bottom-14 left-1/2 z-[410] flex w-[calc(100%-1.5rem)] max-w-xs -translate-x-1/2 items-center justify-between gap-2 rounded-2xl border border-white/15 bg-[#11151c]/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              className="h-3 w-3 shrink-0 rounded-full border border-white/60"
+              style={{ backgroundColor: activePlace.color }}
+            />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">
+                {activePlace.name}
+              </p>
+              <p className="truncate text-[11px] text-[#9ca3af]">
+                {activePlace.typeLabel}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActivePlace(null)}
+            aria-label="Close place info"
+            className="rounded-lg p-1 text-[#9ca3af] hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Floating Road Info Card when a road line is clicked */}
       {activeCardCorridor && (
