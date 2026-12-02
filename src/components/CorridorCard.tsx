@@ -18,7 +18,6 @@ interface CorridorCardProps {
   isSelected: boolean;
   distanceLabel?: string | null;
   onSelect: (corridor: Corridor) => void;
-  onReport: (corridor: Corridor) => void;
   onFocusBypass: (corridorId: string) => void;
 }
 
@@ -29,7 +28,6 @@ export function CorridorCard({
   isSelected,
   distanceLabel,
   onSelect,
-  onReport,
   onFocusBypass,
 }: CorridorCardProps) {
   const meta = STATUS_META[corridor.status];
@@ -79,25 +77,23 @@ export function CorridorCard({
             {formatRelativeTime(corridor.updatedAt)}
           </span>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onReport(corridor);
-            }}
-            className="min-h-[34px] rounded-lg border border-white/10 bg-[#171c25] px-2.5 py-1 text-[11px] font-medium text-[#e5e7eb] transition hover:border-[#22c55e]/50 hover:text-white"
-          >
-            Report
-          </button>
-
           <ChevronRight className="h-4 w-4 text-[#6b7280] transition group-hover:translate-x-0.5 group-hover:text-[#d1d5db]" />
         </div>
       </div>
 
-      {corridor.cause && (
-        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[#fbbf24]">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span>Cause: {corridor.cause}</span>
+      {(corridor.cause || corridor.causeReason) && (
+        <div
+          className={`mt-2 flex items-start gap-1.5 text-[11px] ${
+            corridor.status === 'clear' ? 'text-[#86efac]' : 'text-[#fbbf24]'
+          }`}
+        >
+          {corridor.status !== 'clear' && (
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          )}
+          <span>
+            {corridor.cause ? `${corridor.cause}: ` : ''}
+            {corridor.causeReason ?? ''}
+          </span>
         </div>
       )}
 

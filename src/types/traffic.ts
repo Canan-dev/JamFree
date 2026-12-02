@@ -24,6 +24,7 @@ export interface Corridor {
   status: TrafficStatus;
   baselineStatus: TrafficStatus;
   cause: CauseTag | null;
+  causeReason?: string | null;
   updatedAt: string; // ISO 8601
   center: [number, number];
   coordinates: [number, number][];

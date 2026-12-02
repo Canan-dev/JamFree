@@ -69,7 +69,6 @@ interface KampalaMapProps {
   locating: boolean;
   lastUpdatedLabel: string;
   onSelectCorridor: (corridor: Corridor) => void;
-  onReportCorridor: (corridor: Corridor) => void;
   onRequestLocation: () => void;
   layoutKey?: string | boolean;
   compactControls?: boolean;
@@ -126,7 +125,6 @@ export default function KampalaMap({
   locating,
   lastUpdatedLabel,
   onSelectCorridor,
-  onReportCorridor,
   onRequestLocation,
   layoutKey,
   compactControls = false,
@@ -890,13 +888,18 @@ export default function KampalaMap({
               <X className="h-4 w-4" />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onReportCorridor(activeCardCorridor)}
-            className="mt-2.5 min-h-[36px] w-full rounded-xl bg-[#22c55e] px-3 py-1.5 text-xs font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
-          >
-            Update Status
-          </button>
+          <div className="mt-2 rounded-xl border border-white/10 bg-[#090b0e]/80 px-2.5 py-2 text-[11px] text-[#d1d5db]">
+            <p className="font-semibold text-white">
+              {activeCardCorridor.status === 'clear'
+                ? 'Road is Free'
+                : `Cause: ${activeCardCorridor.cause ?? 'System Detected Congestion'}`}
+            </p>
+            {activeCardCorridor.causeReason && (
+              <p className="mt-0.5 text-[#9ca3af]">
+                {activeCardCorridor.causeReason}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </div>

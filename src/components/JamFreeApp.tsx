@@ -21,7 +21,6 @@ import {
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CorridorCard } from '@/components/CorridorCard';
-import { ReportSheet } from '@/components/ReportSheet';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio } from '@/hooks/useDriverAudio';
@@ -32,7 +31,7 @@ import {
   formatDistance,
 } from '@/lib/location-traffic';
 import { formatRelativeTime, STATUS_META } from '@/lib/status-styles';
-import { CauseTag, Corridor, Direction, TrafficStatus } from '@/types/traffic';
+import { Corridor, Direction } from '@/types/traffic';
 
 const KampalaMap = dynamic(() => import('@/components/KampalaMap'), {
   ssr: false,
@@ -51,8 +50,6 @@ export function JamFreeApp() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [reportingCorridor, setReportingCorridor] = useState<Corridor | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('map');
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>('all');
   const [query, setQuery] = useState('');
@@ -209,30 +206,6 @@ export function JamFreeApp() {
     }
     return list;
   }, [corridors, directionFilter, query, location.coords, distanceMap]);
-
-  const handleReportSubmit = async (
-    corridorId: string,
-    status: TrafficStatus,
-    cause: CauseTag | null
-  ) => {
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/corridors/${corridorId}/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, cause }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { corridor: Corridor };
-        setCorridors((prev) =>
-          prev.map((c) => (c.id === corridorId ? data.corridor : c))
-        );
-        setReportingCorridor(null);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleFocusCorridor = (corridorId: string) => {
     setSelectedId(corridorId);
@@ -422,6 +395,11 @@ export function JamFreeApp() {
                   <p className="truncate text-[11px] text-[#9ca3af]">
                     {c.name} ({c.segment})
                   </p>
+                  {c.causeReason && (
+                    <p className="truncate text-[10px] text-[#6b7280]">
+                      {c.causeReason}
+                    </p>
+                  )}
                 </div>
               </div>
               <span className="shrink-0 text-[11px] text-[#6b7280]">
@@ -605,7 +583,6 @@ export function JamFreeApp() {
                     : null
                 }
                 onSelect={(c) => setSelectedId(c.id)}
-                onReport={(c) => setReportingCorridor(c)}
                 onFocusBypass={handleFocusCorridor}
               />
             );
@@ -761,7 +738,6 @@ export function JamFreeApp() {
                   locating={location.state === 'locating'}
                   lastUpdatedLabel={lastUpdatedLabel}
                   onSelectCorridor={(c) => setSelectedId(c.id)}
-                  onReportCorridor={(c) => setReportingCorridor(c)}
                   onRequestLocation={() => location.requestLocation(true)}
                   layoutKey={`mobile-${activeTab}`}
                   compactControls
@@ -785,7 +761,6 @@ export function JamFreeApp() {
                   locating={location.state === 'locating'}
                   lastUpdatedLabel={lastUpdatedLabel}
                   onSelectCorridor={(c) => setSelectedId(c.id)}
-                  onReportCorridor={(c) => setReportingCorridor(c)}
                   onRequestLocation={() => location.requestLocation(true)}
                   layoutKey={`desktop-${activeTab}`}
                 />
@@ -902,15 +877,6 @@ export function JamFreeApp() {
           <span>Settings</span>
         </button>
       </nav>
-
-      {/* 1-Tap Reporting Bottom Sheet / Modal */}
-      <ReportSheet
-        key={reportingCorridor?.id ?? 'closed'}
-        corridor={reportingCorridor}
-        submitting={submitting}
-        onClose={() => setReportingCorridor(null)}
-        onSubmit={handleReportSubmit}
-      />
     </div>
   );
 }

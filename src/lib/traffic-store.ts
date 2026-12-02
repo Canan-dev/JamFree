@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { INITIAL_KAMPALA_CORRIDORS } from '@/data/kampala-corridors';
+import { evaluateSystemTraffic } from '@/lib/traffic-engine';
 import {
   CauseTag,
   Corridor,
@@ -71,15 +72,11 @@ async function writeStore(corridors: Corridor[]): Promise<void> {
 }
 
 /**
- * Repository interface designed for easy swap to Supabase Realtime later.
+ * Automated system evaluation: computes live traffic status & cause for all corridors.
  */
 export async function getCorridors(): Promise<Corridor[]> {
-  const stored = await readStore();
-  const { corridors, changed } = applyReportDecay(stored);
-  if (changed) {
-    await writeStore(corridors);
-  }
-  return corridors;
+  const evaluated = await evaluateSystemTraffic(INITIAL_KAMPALA_CORRIDORS);
+  return evaluated;
 }
 
 export async function reportCorridor(
