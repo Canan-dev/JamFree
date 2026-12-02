@@ -2,6 +2,7 @@
 
 import {
   Compass,
+  Layers,
   LocateFixed,
   Maximize2,
   Minimize2,
@@ -138,6 +139,7 @@ export default function KampalaMap({
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [bearing, setBearing] = useState(0);
+  const [satelliteMode, setSatelliteMode] = useState<'auto' | 'on' | 'off'>('auto');
   const [activeCardCorridorId, setActiveCardCorridorId] = useState<string | null>(
     null
   );
@@ -197,14 +199,22 @@ export default function KampalaMap({
     map.on('load', () => {
       mapLoadedRef.current = true;
 
-      // Replace 3D building extrusion blocks with clean 2D flat building footprints
+      // Find first road/transportation layer so satellite imagery sits UNDER roads & labels
       const style = map.getStyle();
+      let firstRoadLayerId: string | undefined;
       if (style?.layers) {
         let buildingSource: string | null = null;
         let buildingSourceLayer: string | undefined;
         let firstExtrusionId: string | undefined;
 
         for (const layer of style.layers) {
+          if (
+            !firstRoadLayerId &&
+            'source-layer' in layer &&
+            layer['source-layer'] === 'transportation'
+          ) {
+            firstRoadLayerId = layer.id;
+          }
           if (
             layer.type === 'fill-extrusion' ||
             layer.id.includes('building-3d')
@@ -231,6 +241,7 @@ export default function KampalaMap({
                 ? { 'source-layer': buildingSourceLayer }
                 : {}),
               minzoom: 13.5,
+              maxzoom: 15.4,
               paint: {
                 'fill-color': '#e2ddd4',
                 'fill-opacity': 0.9,
@@ -248,6 +259,7 @@ export default function KampalaMap({
                 ? { 'source-layer': buildingSourceLayer }
                 : {}),
               minzoom: 14,
+              maxzoom: 15.4,
               paint: {
                 'line-color': '#b8b1a4',
                 'line-width': 1,
@@ -258,6 +270,36 @@ export default function KampalaMap({
           );
         }
       }
+
+      // Google-Maps-style Satellite Hybrid layer (fades in automatically on zoom >= 15)
+      map.addSource('jamfree-satellite', {
+        type: 'raster',
+        tiles: [
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+      });
+
+      map.addLayer(
+        {
+          id: 'jamfree-satellite-layer',
+          type: 'raster',
+          source: 'jamfree-satellite',
+          paint: {
+            'raster-opacity': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              14.6,
+              0,
+              15.4,
+              1,
+            ],
+          },
+        },
+        firstRoadLayerId
+      );
 
       map.addSource('jamfree-corridors', {
         type: 'geojson',
@@ -358,9 +400,9 @@ export default function KampalaMap({
           'text-allow-overlap': false,
         },
         paint: {
-          'text-color': '#111827',
-          'text-halo-color': '#ffffff',
-          'text-halo-width': 1.8,
+          'text-color': '#ffffff',
+          'text-halo-color': '#090b0e',
+          'text-halo-width': 2,
         },
       });
 
@@ -496,6 +538,29 @@ export default function KampalaMap({
       | undefined;
     src?.setData(buildPlacesGeoJson(nearbyPlaces));
   }, [nearbyPlaces]);
+
+  // Update satellite hybrid opacity based on satelliteMode ('auto' | 'on' | 'off')
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current || !map.getLayer('jamfree-satellite-layer')) {
+      return;
+    }
+    if (satelliteMode === 'on') {
+      map.setPaintProperty('jamfree-satellite-layer', 'raster-opacity', 1);
+    } else if (satelliteMode === 'off') {
+      map.setPaintProperty('jamfree-satellite-layer', 'raster-opacity', 0);
+    } else {
+      map.setPaintProperty('jamfree-satellite-layer', 'raster-opacity', [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        14.6,
+        0,
+        15.4,
+        1,
+      ]);
+    }
+  }, [satelliteMode]);
 
   // Update user location dot
   useEffect(() => {
@@ -635,6 +700,31 @@ export default function KampalaMap({
             Jammed
           </span>
         </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            setSatelliteMode((m) =>
+              m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'
+            )
+          }
+          aria-label="Toggle satellite view"
+          title={`Satellite: ${satelliteMode.toUpperCase()} (tap to switch)`}
+          className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold shadow-lg backdrop-blur-md transition ${
+            satelliteMode === 'on'
+              ? 'border-[#22c55e]/60 bg-[#0e1218]/95 text-[#4ade80]'
+              : 'border-white/15 bg-[#0e1218]/90 text-[#e5e7eb] hover:bg-[#171c25] hover:text-white'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">
+            {satelliteMode === 'auto'
+              ? 'Auto Sat'
+              : satelliteMode === 'on'
+                ? 'Satellite'
+                : 'Map'}
+          </span>
+        </button>
 
         <button
           type="button"

@@ -118,11 +118,12 @@ export async function GET(req: NextRequest) {
   const query = `
     [out:json][timeout:8];
     (
-      nwr["amenity"~"hospital|clinic|pharmacy|school|university|college|fuel|marketplace|bank|place_of_worship|police|restaurant"](around:${radiusMeters},${lat},${lng});
+      nwr["amenity"~"hospital|clinic|pharmacy|school|university|college|fuel|marketplace|bank|place_of_worship|police|restaurant|bus_station"](around:${radiusMeters},${lat},${lng});
       nwr["shop"~"supermarket|mall|department_store"](around:${radiusMeters},${lat},${lng});
       nwr["tourism"~"hotel|guest_house|hostel"](around:${radiusMeters},${lat},${lng});
       nwr["building"]["name"](around:${radiusMeters},${lat},${lng});
       nwr["office"]["name"](around:${radiusMeters},${lat},${lng});
+      nwr["leisure"~"park|stadium|sports_centre"]["name"](around:${radiusMeters},${lat},${lng});
     );
     out center 75;
   `;
