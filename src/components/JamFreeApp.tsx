@@ -30,7 +30,7 @@ import {
   distanceToCorridorKm,
   formatDistance,
 } from '@/lib/location-traffic';
-import { formatRelativeTime, STATUS_META } from '@/lib/status-styles';
+import { CAUSE_META, formatRelativeTime, STATUS_META } from '@/lib/status-styles';
 import { Corridor, Direction } from '@/types/traffic';
 
 const KampalaMap = dynamic(() => import('@/components/KampalaMap'), {
@@ -57,6 +57,16 @@ export function JamFreeApp() {
   const [lastUpdatedTime, setLastUpdatedTime] = useState<number | null>(null);
   const [clockLabel, setClockLabel] = useState<string>('');
   const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  const [hoveredMobileTab, setHoveredMobileTab] = useState<'map' | 'alerts' | 'settings' | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const location = useUserLocation();
 
@@ -369,15 +379,26 @@ export function JamFreeApp() {
                   <AlertTriangle className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-white">
-                    {title}
-                    {c.cause && c.status === 'jammed' ? ` • ${c.cause}` : ''}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="truncate text-xs font-semibold text-white">
+                      {title}
+                    </p>
+                    {c.cause && c.status === 'jammed' && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${CAUSE_META[c.cause].pillClass}`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${CAUSE_META[c.cause].dotClass}`}
+                        />
+                        {c.cause}
+                      </span>
+                    )}
+                  </div>
                   <p className="truncate text-[11px] text-[#9ca3af]">
                     {c.name} ({c.segment})
                   </p>
                   {c.causeReason && (
-                    <p className="truncate text-[10px] text-[#6b7280]">
+                    <p className="truncate text-[10px] text-slate-300/80">
                       {c.causeReason}
                     </p>
                   )}
@@ -781,78 +802,80 @@ export function JamFreeApp() {
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {activeTab === 'map' && (
           <>
-            {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below (matches phone mockup) */}
-            <div className="flex min-h-0 flex-1 flex-col lg:hidden">
-              <div className="h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
-                <KampalaMap
-                  corridors={corridors}
-                  selectedCorridorId={selectedId}
-                  userLocation={location.coords}
-                  locating={location.state === 'locating'}
-                  lastUpdatedLabel={lastUpdatedLabel}
-                  onSelectCorridor={(c) => setSelectedId(c.id)}
-                  onRequestLocation={() => location.requestLocation(true)}
-                  layoutKey={`mobile-${activeTab}`}
-                  compactControls
-                />
-              </div>
-
-              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
-                {renderLocationTrafficCard(true)}
-                <RoadsOverview corridors={corridors} compact />
-                {renderFilterAndList(true)}
-              </div>
-            </div>
-
-            {/* DESKTOP VIEW (>= 1024px): Prominent Live Map + 3-Column Dashboard below (matches desktop mockup) */}
-            <div className="hidden min-h-0 flex-1 flex-col lg:flex">
-              <div className="h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
-                <KampalaMap
-                  corridors={corridors}
-                  selectedCorridorId={selectedId}
-                  userLocation={location.coords}
-                  locating={location.state === 'locating'}
-                  lastUpdatedLabel={lastUpdatedLabel}
-                  onSelectCorridor={(c) => setSelectedId(c.id)}
-                  onRequestLocation={() => location.requestLocation(true)}
-                  layoutKey={`desktop-${activeTab}`}
-                />
-              </div>
-
-              <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
-                {/* Left Column: Roads Overview + Location Traffic */}
-                <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-                  <RoadsOverview corridors={corridors} />
-                  {renderLocationTrafficCard(false)}
+            {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below */}
+            {isDesktop === false && (
+              <div className="flex min-h-0 flex-1 flex-col lg:hidden">
+                <div className="h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
+                  <KampalaMap
+                    corridors={corridors}
+                    selectedCorridorId={selectedId}
+                    userLocation={location.coords}
+                    locating={location.state === 'locating'}
+                    onSelectCorridor={(c) => setSelectedId(c.id)}
+                    onRequestLocation={() => location.requestLocation(true)}
+                    layoutKey={`mobile-${activeTab}`}
+                    compactControls
+                  />
                 </div>
 
-                {/* Middle Column: Filter Tabs + Road List */}
-                <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
-                  {renderFilterAndList(false)}
+                <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+                  {renderLocationTrafficCard(true)}
+                  <RoadsOverview corridors={corridors} compact />
+                  {renderFilterAndList(true)}
+                </div>
+              </div>
+            )}
+
+            {/* DESKTOP VIEW (>= 1024px): Prominent Live Map + 3-Column Dashboard below */}
+            {isDesktop === true && (
+              <div className="hidden min-h-0 flex-1 flex-col lg:flex">
+                <div className="h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
+                  <KampalaMap
+                    corridors={corridors}
+                    selectedCorridorId={selectedId}
+                    userLocation={location.coords}
+                    locating={location.state === 'locating'}
+                    onSelectCorridor={(c) => setSelectedId(c.id)}
+                    onRequestLocation={() => location.requestLocation(true)}
+                    layoutKey={`desktop-${activeTab}`}
+                  />
                 </div>
 
-                {/* Right Column: Alerts */}
-                <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <Bell className="h-4 w-4 text-[#fbbf24]" />
-                      <h2 className="text-sm font-semibold text-white">
-                        Alerts
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('alerts')}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
-                    >
-                      <span>See all</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
+                  {/* Left Column: Roads Overview + Location Traffic */}
+                  <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+                    <RoadsOverview corridors={corridors} />
+                    {renderLocationTrafficCard(false)}
                   </div>
-                  {renderAlertsList(4)}
+
+                  {/* Middle Column: Filter Tabs + Road List */}
+                  <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
+                    {renderFilterAndList(false)}
+                  </div>
+
+                  {/* Right Column: Alerts */}
+                  <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
+                    <div className="flex items-center justify-between px-1">
+                      <div className="flex items-center gap-2">
+                        <Bell className="h-4 w-4 text-[#fbbf24]" />
+                        <h2 className="text-sm font-semibold text-white">
+                          Alerts
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('alerts')}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
+                      >
+                        <span>See all</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {renderAlertsList(4)}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </>
         )}
 
@@ -885,50 +908,73 @@ export function JamFreeApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — matches phone mockup: Map, Alerts (with badge), Settings */}
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating iOS Liquid Glass Dock */}
       <nav
         aria-label="Mobile navigation"
-        className="pb-safe z-20 flex shrink-0 items-center justify-around border-t border-white/10 bg-[#0d1016]/95 px-2 pt-2 backdrop-blur lg:hidden"
+        onPointerLeave={() => setHoveredMobileTab(null)}
+        className="z-20 mx-4 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1.5 flex shrink-0 items-center gap-1 rounded-[28px] border border-white/20 bg-white/[0.08] p-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden"
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab('map')}
-          className={`flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
-            activeTab === 'map' ? 'text-[#22c55e]' : 'text-[#9ca3af]'
-          }`}
-        >
-          <MapIcon className="h-5 w-5" />
-          <span>Map</span>
-        </button>
+        {(
+          [
+            { id: 'map', label: 'Map', icon: MapIcon },
+            {
+              id: 'alerts',
+              label: 'Alerts',
+              icon: Bell,
+              badge: alertCorridors.length,
+            },
+            { id: 'settings', label: 'Settings', icon: SettingsIcon },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          const hovered = hoveredMobileTab === item.id && !active;
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('alerts')}
-          className={`relative flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
-            activeTab === 'alerts' ? 'text-[#22c55e]' : 'text-[#9ca3af]'
-          }`}
-        >
-          <div className="relative">
-            <Bell className="h-5 w-5" />
-            {alertCorridors.length > 0 && (
-              <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ef4444] px-1 text-[9px] font-bold text-white">
-                {alertCorridors.length}
-              </span>
-            )}
-          </div>
-          <span>Alerts</span>
-        </button>
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              onPointerEnter={() => setHoveredMobileTab(item.id)}
+              onPointerLeave={() =>
+                setHoveredMobileTab((prev) => (prev === item.id ? null : prev))
+              }
+              className={`relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-semibold transition-colors duration-200 ${
+                active
+                  ? 'text-[#4ade80]'
+                  : hovered
+                    ? 'text-white'
+                    : 'text-[#9ca3af]'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="mobile-nav-liquid-glass"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="pointer-events-none absolute inset-0 rounded-[22px] border border-white/30 bg-gradient-to-b from-white/[0.24] via-white/[0.12] to-white/[0.06] shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_18px_rgba(0,0,0,0.35)] backdrop-blur-xl"
+                />
+              )}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('settings')}
-          className={`flex min-h-[46px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
-            activeTab === 'settings' ? 'text-[#22c55e]' : 'text-[#9ca3af]'
-          }`}
-        >
-          <SettingsIcon className="h-5 w-5" />
-          <span>Settings</span>
-        </button>
+              {hovered && (
+                <motion.span
+                  layoutId="mobile-nav-hover-glass"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="pointer-events-none absolute inset-0 rounded-[22px] border border-white/20 bg-gradient-to-b from-white/[0.16] via-white/[0.08] to-white/[0.03] shadow-[inset_0_1px_1px_rgba(255,255,255,0.32),0_4px_12px_rgba(0,0,0,0.25)] backdrop-blur-lg"
+                />
+              )}
+
+              <div className="relative z-10">
+                <Icon className="h-5 w-5" />
+                {'badge' in item && item.badge > 0 && (
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ef4444] px-1 text-[9px] font-bold text-white shadow-sm">
+                    {item.badge}
+                  </span>
+                )}
+              </div>
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
       </nav>
     </div>
   );

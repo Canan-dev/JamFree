@@ -29,7 +29,7 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
 
   useEffect(() => {
     if (!visible) return;
-    const minTimer = window.setTimeout(() => setMinElapsed(true), 1800);
+    const minTimer = window.setTimeout(() => setMinElapsed(true), 450);
     const maxTimer = window.setTimeout(() => {
       try {
         sessionStorage.setItem(SPLASH_KEY, '1');
@@ -37,7 +37,7 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
         // ignore
       }
       setVisible(false);
-    }, 3500);
+    }, 1200);
 
     return () => {
       window.clearTimeout(minTimer);

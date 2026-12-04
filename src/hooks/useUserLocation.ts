@@ -24,6 +24,7 @@ export function useUserLocation() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveTracking, setLiveTracking] = useState(false);
   const watchIdRef = useRef<number | null>(null);
+  const bestFixRef = useRef<{ accuracy: number; timestamp: number } | null>(null);
 
   const stopWatch = useCallback(() => {
     if (
@@ -37,6 +38,25 @@ export function useUserLocation() {
   }, []);
 
   const handleSuccess = useCallback((pos: GeolocationPosition) => {
+    const incomingAccuracy = Number.isFinite(pos.coords.accuracy)
+      ? pos.coords.accuracy
+      : 9999;
+    const now = Date.now();
+    const prev = bestFixRef.current;
+
+    // Ignore coarse IP/cell-tower fallbacks if we already have a recent accurate GPS/Wi-Fi fix
+    if (
+      prev &&
+      now - prev.timestamp < 60_000 &&
+      prev.accuracy <= 150 &&
+      incomingAccuracy > Math.max(500, prev.accuracy * 3)
+    ) {
+      setState('active');
+      setErrorMessage(null);
+      return;
+    }
+
+    bestFixRef.current = { accuracy: incomingAccuracy, timestamp: now };
     setCoords({
       lat: pos.coords.latitude,
       lng: pos.coords.longitude,
@@ -73,29 +93,32 @@ export function useUserLocation() {
       setState('locating');
       setErrorMessage(null);
 
-      // Request high-accuracy fresh position (no stale 2-minute cache, no coarse IP-only fallback)
+      // Stage 1: Instant cached/network fix so the user is located in <300ms
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         (err) => {
-          if (!enableWatch) handleError(err);
+          if (!enableWatch && err.code === err.PERMISSION_DENIED) {
+            handleError(err);
+          }
         },
         {
-          enableHighAccuracy: true,
-          timeout: 8_000,
-          maximumAge: 5_000,
+          enableHighAccuracy: false,
+          timeout: 2_500,
+          maximumAge: 60_000,
         }
       );
 
       if (enableWatch) {
         stopWatch();
         setLiveTracking(true);
+        // Stage 2: High-accuracy GPS watch to refine position without blocking
         watchIdRef.current = navigator.geolocation.watchPosition(
           handleSuccess,
           handleError,
           {
             enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 12_000,
+            maximumAge: 5_000,
+            timeout: 10_000,
           }
         );
       }
@@ -122,6 +145,7 @@ export function useUserLocation() {
 
   const clearLocation = useCallback(() => {
     stopWatch();
+    bestFixRef.current = null;
     setLiveTracking(false);
     setCoords(null);
     setState('idle');

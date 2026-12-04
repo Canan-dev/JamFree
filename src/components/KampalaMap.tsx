@@ -15,7 +15,7 @@ import {
 import * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { UserCoordinates } from '@/lib/location-traffic';
-import { formatDirection, STATUS_META } from '@/lib/status-styles';
+import { CAUSE_META, CLEAR_CAUSE_META, formatDirection, STATUS_META } from '@/lib/status-styles';
 import { Corridor } from '@/types/traffic';
 
 const KAMPALA_CENTER: [number, number] = [32.5811, 0.3136]; // [lng, lat]
@@ -67,7 +67,6 @@ interface KampalaMapProps {
   selectedCorridorId: string | null;
   userLocation: UserCoordinates | null;
   locating: boolean;
-  lastUpdatedLabel: string;
   onSelectCorridor: (corridor: Corridor) => void;
   onRequestLocation: () => void;
   layoutKey?: string | boolean;
@@ -123,7 +122,6 @@ export default function KampalaMap({
   selectedCorridorId,
   userLocation,
   locating,
-  lastUpdatedLabel,
   onSelectCorridor,
   onRequestLocation,
   layoutKey,
@@ -148,6 +146,9 @@ export default function KampalaMap({
   } | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
   const lastPoiKeyRef = useRef<string | null>(null);
+
+  const lastFlownCorridorIdRef = useRef<string | null>(null);
+  const locateRequestedAtRef = useRef<number>(0);
 
   const corridorsRef = useRef(corridors);
   const onSelectRef = useRef(onSelectCorridor);
@@ -202,7 +203,8 @@ export default function KampalaMap({
       shouldCenterOnUserRef.current = false;
     });
 
-    map.on('load', () => {
+    map.on('style.load', () => {
+      if (mapLoadedRef.current) return;
       mapLoadedRef.current = true;
 
       // Find first road/transportation layer so satellite imagery sits UNDER roads & labels
@@ -600,25 +602,35 @@ export default function KampalaMap({
     };
   }, [layoutKey, isFullscreen]);
 
-  // Fly to selected corridor (and stop auto-centering on user so map stays where they chose)
+  // Fly to selected corridor ONLY when the selected corridor ID actually changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedCorridor) return;
+    if (!map || !selectedCorridor) {
+      if (!selectedCorridorId) {
+        lastFlownCorridorIdRef.current = null;
+      }
+      return;
+    }
+    if (lastFlownCorridorIdRef.current === selectedCorridor.id) return;
+    lastFlownCorridorIdRef.current = selectedCorridor.id;
     const [lat, lng] = selectedCorridor.center;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     shouldCenterOnUserRef.current = false;
-    map.flyTo({ center: [lng, lat], zoom: 14.2, duration: 650 });
-  }, [selectedCorridor]);
+    map.flyTo({ center: [lng, lat], zoom: 14.2, duration: 550 });
+  }, [selectedCorridor, selectedCorridorId]);
 
-  // Fly to user location ONLY on initial open or when user explicitly clicks Locate
+  // Fly to user location ONLY on initial open or right after user explicitly clicks Locate
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !userLocation || !shouldCenterOnUserRef.current) return;
+    if (!map || !userLocation) return;
+    const recentlyClickedLocate = Date.now() - locateRequestedAtRef.current < 3500;
+    if (!shouldCenterOnUserRef.current && !recentlyClickedLocate) return;
     shouldCenterOnUserRef.current = false;
+    locateRequestedAtRef.current = 0;
     map.flyTo({
       center: [userLocation.lng, userLocation.lat],
-      zoom: 14.5,
-      duration: 700,
+      zoom: 15.2,
+      duration: 500,
     });
   }, [userLocation]);
 
@@ -657,13 +669,14 @@ export default function KampalaMap({
   }, []);
 
   const handleLocateClick = () => {
+    locateRequestedAtRef.current = Date.now();
     shouldCenterOnUserRef.current = true;
     if (userLocation && mapRef.current) {
       shouldCenterOnUserRef.current = false;
       mapRef.current.flyTo({
         center: [userLocation.lng, userLocation.lat],
         zoom: 15.2,
-        duration: 600,
+        duration: 450,
       });
     }
     onRequestLocation();
@@ -691,15 +704,6 @@ export default function KampalaMap({
       }
     >
       <div ref={mapContainerRef} className="h-full w-full" />
-
-      {/* Top-left floating Live Traffic pill */}
-      <div className="pointer-events-none absolute left-2.5 top-2.5 z-[400] flex items-center gap-2 rounded-xl border border-white/15 bg-[#0e1218]/90 px-2.5 py-1.5 shadow-lg backdrop-blur-md">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#22c55e]" />
-        <div className="leading-tight">
-          <p className="text-[11px] font-semibold text-white">Live Traffic</p>
-          <p className="text-[10px] text-[#9ca3af]">{lastUpdatedLabel}</p>
-        </div>
-      </div>
 
       {/* Top-right floating Legend + Fullscreen button */}
       <div className="absolute right-2.5 top-2.5 z-[400] flex items-center gap-2">
@@ -896,18 +900,35 @@ export default function KampalaMap({
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="mt-2 rounded-xl border border-white/10 bg-[#090b0e]/80 px-2.5 py-2 text-[11px] text-[#d1d5db]">
-            <p className="font-semibold text-white">
-              {activeCardCorridor.status === 'clear'
-                ? 'Road is Free'
-                : `Cause: ${activeCardCorridor.cause ?? 'System Detected Congestion'}`}
-            </p>
-            {activeCardCorridor.causeReason && (
-              <p className="mt-0.5 text-[#9ca3af]">
-                {activeCardCorridor.causeReason}
-              </p>
-            )}
-          </div>
+          {(() => {
+            const causeMeta =
+              activeCardCorridor.status === 'clear'
+                ? CLEAR_CAUSE_META
+                : activeCardCorridor.cause
+                  ? CAUSE_META[activeCardCorridor.cause]
+                  : CAUSE_META['Rush Hour'];
+            return (
+              <div
+                className={`mt-2.5 rounded-xl border px-2.5 py-2 text-[11px] ${causeMeta.containerClass}`}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${causeMeta.pillClass}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${causeMeta.dotClass}`} />
+                    {activeCardCorridor.status === 'clear'
+                      ? 'Road is Free'
+                      : activeCardCorridor.cause ?? 'Congestion'}
+                  </span>
+                </div>
+                {activeCardCorridor.causeReason && (
+                  <p className="mt-1.5 leading-snug text-slate-300">
+                    {activeCardCorridor.causeReason}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { Direction, TrafficStatus } from '@/types/traffic';
+import { CauseTag, Direction, TrafficStatus } from '@/types/traffic';
 
 export const STATUS_META: Record<
   TrafficStatus,
@@ -39,6 +39,52 @@ export const STATUS_META: Record<
     iconBgClass: 'bg-[#ef4444]/20 text-[#f87171]',
     textClass: 'text-[#f87171]',
   },
+};
+
+export const CAUSE_META: Record<
+  CauseTag,
+  {
+    pillClass: string;
+    dotClass: string;
+    containerClass: string;
+  }
+> = {
+  'Rush Hour': {
+    pillClass: 'bg-sky-500/15 text-sky-300 border-sky-400/25',
+    dotClass: 'bg-sky-400',
+    containerClass: 'border-sky-400/15 bg-sky-500/[0.06]',
+  },
+  Accident: {
+    pillClass: 'bg-rose-500/15 text-rose-300 border-rose-400/25',
+    dotClass: 'bg-rose-400',
+    containerClass: 'border-rose-400/15 bg-rose-500/[0.06]',
+  },
+  Roadworks: {
+    pillClass: 'bg-orange-500/15 text-orange-300 border-orange-400/25',
+    dotClass: 'bg-orange-400',
+    containerClass: 'border-orange-400/15 bg-orange-500/[0.06]',
+  },
+  Flooding: {
+    pillClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/25',
+    dotClass: 'bg-cyan-400',
+    containerClass: 'border-cyan-400/15 bg-cyan-500/[0.06]',
+  },
+  'VIP Convoy': {
+    pillClass: 'bg-purple-500/15 text-purple-300 border-purple-400/25',
+    dotClass: 'bg-purple-400',
+    containerClass: 'border-purple-400/15 bg-purple-500/[0.06]',
+  },
+  Checkpoint: {
+    pillClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/25',
+    dotClass: 'bg-indigo-400',
+    containerClass: 'border-indigo-400/15 bg-indigo-500/[0.06]',
+  },
+};
+
+export const CLEAR_CAUSE_META = {
+  pillClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25',
+  dotClass: 'bg-emerald-400',
+  containerClass: 'border-emerald-400/15 bg-emerald-500/[0.06]',
 };
 
 export function formatDirection(direction: Direction): string {

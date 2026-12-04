@@ -50,6 +50,14 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <link
+          rel="preconnect"
+          href="https://tiles.openfreemap.org"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
+      </head>
       <body className="h-[100dvh] overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
         <MotionProvider>
           <PwaRegistrar />

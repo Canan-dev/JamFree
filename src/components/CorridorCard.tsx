@@ -2,13 +2,17 @@
 
 import { motion } from 'framer-motion';
 import {
-  AlertTriangle,
   ArrowUpRight,
   ChevronRight,
   GitBranch,
   MapPin,
 } from 'lucide-react';
-import { formatRelativeTime, STATUS_META } from '@/lib/status-styles';
+import {
+  CAUSE_META,
+  CLEAR_CAUSE_META,
+  formatRelativeTime,
+  STATUS_META,
+} from '@/lib/status-styles';
 import { Corridor } from '@/types/traffic';
 
 interface CorridorCardProps {
@@ -81,21 +85,36 @@ export function CorridorCard({
         </div>
       </div>
 
-      {(corridor.cause || corridor.causeReason) && (
-        <div
-          className={`mt-2 flex items-start gap-1.5 text-[11px] ${
-            corridor.status === 'clear' ? 'text-[#86efac]' : 'text-[#fbbf24]'
-          }`}
-        >
-          {corridor.status !== 'clear' && (
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          )}
-          <span>
-            {corridor.cause ? `${corridor.cause}: ` : ''}
-            {corridor.causeReason ?? ''}
-          </span>
-        </div>
-      )}
+      {(corridor.cause || corridor.causeReason) &&
+        (() => {
+          const causeMeta =
+            corridor.status === 'clear'
+              ? CLEAR_CAUSE_META
+              : corridor.cause
+                ? CAUSE_META[corridor.cause]
+                : CAUSE_META['Rush Hour'];
+          return (
+            <div
+              className={`mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] ${causeMeta.containerClass}`}
+            >
+              {corridor.cause && (
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${causeMeta.pillClass}`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${causeMeta.dotClass}`}
+                  />
+                  {corridor.cause}
+                </span>
+              )}
+              {corridor.causeReason && (
+                <span className="leading-snug text-slate-300">
+                  {corridor.causeReason}
+                </span>
+              )}
+            </div>
+          );
+        })()}
 
       {needsBypass && corridor.bypasses.length > 0 && (
         <div className="mt-2.5 rounded-xl border border-[#22c55e]/20 bg-[#16a34a]/10 p-2.5">
