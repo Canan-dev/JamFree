@@ -7,6 +7,59 @@
   --surface-elevated: #171c25;
   --border-subtle: rgba(255, 255, 255, 0.08);
   --foreground: #f3f4f6;
+
+  /* iOS Liquid Glass tokens (Dark mode default) */
+  --lg-bg: rgba(20, 25, 34, 0.56);
+  --lg-bg-elevated: rgba(22, 28, 39, 0.72);
+  --lg-border: rgba(255, 255, 255, 0.22);
+  --lg-inner-border: rgba(255, 255, 255, 0.12);
+  --lg-specular-top: rgba(255, 255, 255, 0.34);
+  --lg-specular-bottom: rgba(255, 255, 255, 0.06);
+  --lg-radial: rgba(255, 255, 255, 0.24);
+  --lg-text: #f8fafc;
+  --lg-text-muted: #cbd5e1;
+  --lg-shadow: 0 12px 36px rgba(0, 0, 0, 0.48);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.dark) {
+    --lg-bg: rgba(255, 255, 255, 0.66);
+    --lg-bg-elevated: rgba(255, 255, 255, 0.82);
+    --lg-border: rgba(255, 255, 255, 0.72);
+    --lg-inner-border: rgba(15, 23, 42, 0.08);
+    --lg-specular-top: rgba(255, 255, 255, 0.92);
+    --lg-specular-bottom: rgba(15, 23, 42, 0.06);
+    --lg-radial: rgba(255, 255, 255, 0.68);
+    --lg-text: #0f172a;
+    --lg-text-muted: #475569;
+    --lg-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+}
+
+.light {
+  --lg-bg: rgba(255, 255, 255, 0.66);
+  --lg-bg-elevated: rgba(255, 255, 255, 0.82);
+  --lg-border: rgba(255, 255, 255, 0.72);
+  --lg-inner-border: rgba(15, 23, 42, 0.08);
+  --lg-specular-top: rgba(255, 255, 255, 0.92);
+  --lg-specular-bottom: rgba(15, 23, 42, 0.06);
+  --lg-radial: rgba(255, 255, 255, 0.68);
+  --lg-text: #0f172a;
+  --lg-text-muted: #475569;
+  --lg-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+.dark {
+  --lg-bg: rgba(20, 25, 34, 0.56);
+  --lg-bg-elevated: rgba(22, 28, 39, 0.72);
+  --lg-border: rgba(255, 255, 255, 0.22);
+  --lg-inner-border: rgba(255, 255, 255, 0.12);
+  --lg-specular-top: rgba(255, 255, 255, 0.34);
+  --lg-specular-bottom: rgba(255, 255, 255, 0.06);
+  --lg-radial: rgba(255, 255, 255, 0.24);
+  --lg-text: #f8fafc;
+  --lg-text-muted: #cbd5e1;
+  --lg-shadow: 0 12px 36px rgba(0, 0, 0, 0.48);
 }
 
 @theme inline {
@@ -24,9 +77,107 @@ body {
   overscroll-behavior-y: contain;
 }
 
-/* Safe-area bottom padding helper for mobile browsers */
+/* Safe-area helpers for iOS */
 .pb-safe {
-  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}
+
+/* =========================================================
+   iOS-Inspired Liquid Glass Design System
+   ========================================================= */
+.liquid-glass,
+.liquid-glass-nav,
+.liquid-glass-pill,
+.liquid-glass-modal {
+  position: relative;
+  background: var(--lg-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--lg-border);
+  box-shadow:
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-inner-border),
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-specular-bottom);
+  color: var(--lg-text);
+}
+
+.liquid-glass::before,
+.liquid-glass-nav::before,
+.liquid-glass-pill::before,
+.liquid-glass-modal::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    var(--lg-specular-top) 0%,
+    rgba(255, 255, 255, 0.05) 32%,
+    transparent 65%
+  );
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.liquid-glass-nav {
+  border-radius: 28px;
+}
+
+.liquid-glass-pill {
+  border-radius: 9999px;
+}
+
+.liquid-glass-modal {
+  background: var(--lg-bg-elevated);
+  border-radius: 24px;
+}
+
+.liquid-glass-header {
+  position: relative;
+  background: var(--lg-bg);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--lg-border);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-inner-border);
+  color: var(--lg-text);
+}
+
+.liquid-glass-interactive {
+  --x: 50%;
+  --y: 50%;
+  --lg-glow-opacity: 0;
+  overflow: hidden;
+  transition:
+    transform 160ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.liquid-glass-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    110px circle at var(--x, 50%) var(--y, 50%),
+    var(--lg-radial),
+    transparent 70%
+  );
+  opacity: var(--lg-glow-opacity, 0);
+  transition: opacity 240ms ease;
+  pointer-events: none;
+}
+
+.liquid-glass-interactive:active {
+  transform: scale(0.97);
 }
 
 /* Leaflet map tuning */

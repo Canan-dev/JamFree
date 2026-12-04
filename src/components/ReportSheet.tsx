@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, X } from 'lucide-react';
 import { useState } from 'react';
+import { LiquidGlassPillButton } from '@/components/LiquidGlass';
 import { STATUS_META } from '@/lib/status-styles';
 import { CAUSE_TAGS, CauseTag, Corridor, TrafficStatus } from '@/types/traffic';
 
@@ -45,7 +46,7 @@ export function ReportSheet({
             exit={{ y: 40, opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.24, ease: 'easeOut' }}
             onClick={(e) => e.stopPropagation()}
-            className="pb-safe w-full max-w-lg rounded-t-3xl border border-white/10 bg-[#11151c] p-5 shadow-2xl md:rounded-3xl"
+            className="liquid-glass-modal pb-safe w-full max-w-lg !rounded-b-none rounded-t-3xl p-5 md:!rounded-3xl"
             role="dialog"
             aria-modal="true"
             aria-labelledby="report-sheet-title"
@@ -66,14 +67,14 @@ export function ReportSheet({
                 </h2>
                 <p className="text-xs text-slate-400">{corridor.segment}</p>
               </div>
-              <button
+              <LiquidGlassPillButton
                 type="button"
                 onClick={onClose}
                 aria-label="Close report dialog"
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/10 bg-[#171c25] text-[#d1d5db] hover:bg-[#1f2530]"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center"
               >
-                <X className="h-5 w-5" />
-              </button>
+                <X className="relative z-10 h-5 w-5" />
+              </LiquidGlassPillButton>
             </div>
 
             <div className="mt-4">

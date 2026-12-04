@@ -30,6 +30,7 @@ import {
   distanceToCorridorKm,
   formatDistance,
 } from '@/lib/location-traffic';
+import { useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { CAUSE_META, formatRelativeTime, STATUS_META } from '@/lib/status-styles';
 import { Corridor, Direction } from '@/types/traffic';
 
@@ -59,6 +60,7 @@ export function JamFreeApp() {
   const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [hoveredMobileTab, setHoveredMobileTab] = useState<'map' | 'alerts' | 'settings' | null>(null);
+  const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)');
@@ -692,7 +694,7 @@ export function JamFreeApp() {
       <SplashScreen dataReady={!loading} />
 
       {/* Top Navigation Bar */}
-      <header className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0d1016]/95 px-3 py-2.5 backdrop-blur md:px-5">
+      <header className="liquid-glass-header pt-safe z-20 flex shrink-0 items-center justify-between gap-2 px-3 pb-2.5 md:px-5">
         <div className="flex items-center gap-2.5">
           <div className="relative h-9 w-9 overflow-hidden rounded-xl border border-white/15 bg-[#fa0001]">
             <Image
@@ -705,17 +707,17 @@ export function JamFreeApp() {
             />
           </div>
           <div>
-            <h1 className="text-base font-bold leading-tight tracking-tight text-white">
+            <h1 className="text-base font-bold leading-tight tracking-tight">
               Jam<span className="text-[#22c55e]">Free</span>
             </h1>
-            <p className="text-[11px] text-[#9ca3af]">Kampala Live Traffic</p>
+            <p className="text-[11px] opacity-70">Kampala Live Traffic</p>
           </div>
         </div>
 
-        {/* Desktop Center Pill Navigation (matches mockup) */}
+        {/* Desktop Center Pill Navigation */}
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-1 rounded-full border border-white/10 bg-[#11151c] p-1 lg:flex"
+          className="liquid-glass-pill hidden items-center gap-1 p-1 lg:flex"
         >
           {(
             [
@@ -732,17 +734,18 @@ export function JamFreeApp() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                {...glassHandlers}
+                className={`liquid-glass-interactive relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? 'bg-[#22c55e] text-[#090b0e]'
-                    : 'text-[#9ca3af] hover:text-white'
+                    ? 'bg-[#22c55e] text-[#090b0e] shadow-sm'
+                    : 'text-[var(--lg-text-muted)] hover:text-[var(--lg-text)]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{item.label}</span>
+                <Icon className="relative z-10 h-3.5 w-3.5" />
+                <span className="relative z-10">{item.label}</span>
                 {'badge' in item && item.badge > 0 && (
                   <span
-                    className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                    className={`relative z-10 ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
                       active
                         ? 'bg-[#090b0e]/20 text-[#090b0e]'
                         : 'bg-[#ef4444] text-white'
@@ -758,9 +761,9 @@ export function JamFreeApp() {
 
         {/* Right Controls: Live clock, Driver Mode, Refresh */}
         <div className="flex items-center gap-2">
-          <div className="hidden items-center gap-1.5 px-2 text-xs text-[#9ca3af] xl:flex">
+          <div className="hidden items-center gap-1.5 px-2 text-xs text-[var(--lg-text-muted)] xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
-            <span className="font-medium text-white">Live</span>
+            <span className="font-medium text-[var(--lg-text)]">Live</span>
             {clockLabel && <span>{clockLabel}</span>}
           </div>
 
@@ -770,18 +773,19 @@ export function JamFreeApp() {
             onClick={driverAudio.toggle}
             disabled={!driverAudio.supported}
             aria-pressed={driverAudio.enabled}
-            className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+            {...glassHandlers}
+            className={`liquid-glass-pill liquid-glass-interactive flex min-h-[38px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold transition ${
               driverAudio.enabled
-                ? 'border-[#22c55e]/60 bg-[#22c55e] text-[#090b0e]'
-                : 'border-white/10 bg-[#11151c] text-[#e5e7eb] hover:border-white/20'
+                ? '!border-[#22c55e]/60 !bg-[#22c55e] !text-[#090b0e]'
+                : 'hover:border-white/30'
             }`}
           >
             {driverAudio.enabled ? (
-              <Volume2 className="h-4 w-4" />
+              <Volume2 className="relative z-10 h-4 w-4" />
             ) : (
-              <VolumeX className="h-4 w-4 text-[#9ca3af]" />
+              <VolumeX className="relative z-10 h-4 w-4 opacity-75" />
             )}
-            <span className="hidden sm:inline">Driver Mode</span>
+            <span className="relative z-10 hidden sm:inline">Driver Mode</span>
           </motion.button>
 
           <motion.button
@@ -789,10 +793,11 @@ export function JamFreeApp() {
             whileTap={{ scale: 0.93 }}
             onClick={() => fetchCorridors(true)}
             aria-label="Refresh traffic status"
-            className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-white/10 bg-[#11151c] text-[#d1d5db] hover:border-white/20"
+            {...glassHandlers}
+            className="liquid-glass-pill liquid-glass-interactive flex min-h-[38px] min-w-[38px] items-center justify-center"
           >
             <RefreshCw
-              className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
+              className={`relative z-10 h-4 w-4 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
             />
           </motion.button>
         </div>
@@ -912,7 +917,7 @@ export function JamFreeApp() {
       <nav
         aria-label="Mobile navigation"
         onPointerLeave={() => setHoveredMobileTab(null)}
-        className="z-20 mx-4 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1.5 flex shrink-0 items-center gap-1 rounded-[28px] border border-white/20 bg-white/[0.08] p-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden"
+        className="liquid-glass-nav z-20 mx-4 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1.5 flex shrink-0 items-center gap-1 p-1.5 lg:hidden"
       >
         {(
           [
@@ -936,15 +941,20 @@ export function JamFreeApp() {
               type="button"
               onClick={() => setActiveTab(item.id)}
               onPointerEnter={() => setHoveredMobileTab(item.id)}
-              onPointerLeave={() =>
-                setHoveredMobileTab((prev) => (prev === item.id ? null : prev))
-              }
-              className={`relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-semibold transition-colors duration-200 ${
+              onPointerLeave={(e) => {
+                glassHandlers.onPointerLeave(e);
+                setHoveredMobileTab((prev) => (prev === item.id ? null : prev));
+              }}
+              onPointerMove={glassHandlers.onPointerMove}
+              onTouchMove={glassHandlers.onTouchMove}
+              onTouchEnd={glassHandlers.onTouchEnd}
+              onTouchCancel={glassHandlers.onTouchCancel}
+              className={`liquid-glass-interactive relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-semibold transition-colors duration-200 ${
                 active
-                  ? 'text-[#4ade80]'
+                  ? 'text-[#22c55e]'
                   : hovered
-                    ? 'text-white'
-                    : 'text-[#9ca3af]'
+                    ? 'text-[var(--lg-text)]'
+                    : 'text-[var(--lg-text-muted)]'
               }`}
             >
               {active && (

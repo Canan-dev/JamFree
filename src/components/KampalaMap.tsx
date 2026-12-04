@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LiquidGlassPillButton, useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { UserCoordinates } from '@/lib/location-traffic';
 import { CAUSE_META, CLEAR_CAUSE_META, formatDirection, STATUS_META } from '@/lib/status-styles';
 import { Corridor } from '@/types/traffic';
@@ -149,6 +150,7 @@ export default function KampalaMap({
 
   const lastFlownCorridorIdRef = useRef<string | null>(null);
   const locateRequestedAtRef = useRef<number>(0);
+  const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   const corridorsRef = useRef(corridors);
   const onSelectRef = useRef(onSelectCorridor);
@@ -705,9 +707,9 @@ export default function KampalaMap({
     >
       <div ref={mapContainerRef} className="h-full w-full" />
 
-      {/* Top-right floating Legend + Fullscreen button */}
+      {/* Top-right floating Legend + Satellite + Fullscreen pills */}
       <div className="absolute right-2.5 top-2.5 z-[400] flex items-center gap-2">
-        <div className="pointer-events-none hidden items-center gap-2.5 rounded-full border border-white/15 bg-[#0e1218]/90 px-3 py-1.5 text-[11px] font-medium text-[#e5e7eb] shadow-lg backdrop-blur-md sm:flex">
+        <div className="liquid-glass-pill pointer-events-none hidden items-center gap-2.5 px-3 py-1.5 text-[11px] font-medium sm:flex">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             Clear
@@ -722,7 +724,7 @@ export default function KampalaMap({
           </span>
         </div>
 
-        <button
+        <LiquidGlassPillButton
           type="button"
           onClick={() =>
             setSatelliteMode((m) =>
@@ -731,116 +733,119 @@ export default function KampalaMap({
           }
           aria-label="Toggle satellite view"
           title={`Satellite: ${satelliteMode.toUpperCase()} (tap to switch)`}
-          className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold shadow-lg backdrop-blur-md transition ${
+          className={`flex h-9 items-center gap-1.5 px-3 text-[11px] font-semibold ${
             satelliteMode === 'on'
-              ? 'border-[#22c55e]/60 bg-[#0e1218]/95 text-[#4ade80]'
-              : 'border-white/15 bg-[#0e1218]/90 text-[#e5e7eb] hover:bg-[#171c25] hover:text-white'
+              ? '!border-[#22c55e]/60 !text-[#4ade80]'
+              : ''
           }`}
         >
-          <Layers className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
+          <Layers className="relative z-10 h-3.5 w-3.5" />
+          <span className="relative z-10 hidden sm:inline">
             {satelliteMode === 'auto'
               ? 'Auto Sat'
               : satelliteMode === 'on'
                 ? 'Satellite'
                 : 'Map'}
           </span>
-        </button>
+        </LiquidGlassPillButton>
 
-        <button
+        <LiquidGlassPillButton
           type="button"
           onClick={toggleFullscreen}
           aria-label={isFullscreen ? 'Exit full screen map' : 'View map in full screen'}
           title={isFullscreen ? 'Exit full screen' : 'Full screen map'}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#0e1218]/90 text-[#e5e7eb] shadow-lg backdrop-blur-md transition hover:bg-[#171c25] hover:text-white"
+          className="flex h-9 w-9 items-center justify-center"
         >
           {isFullscreen ? (
-            <Minimize2 className="h-4 w-4 text-[#4ade80]" />
+            <Minimize2 className="relative z-10 h-4 w-4 text-[#4ade80]" />
           ) : (
-            <Maximize2 className="h-4 w-4" />
+            <Maximize2 className="relative z-10 h-4 w-4" />
           )}
-        </button>
+        </LiquidGlassPillButton>
       </div>
 
       {/* Bottom-left Rotate & Zoom controls */}
       <div className="absolute bottom-3 left-2.5 z-[400] flex items-end gap-1.5">
         {(!compactControls || isFullscreen) && (
-          <div className="flex flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0e1218]/90 shadow-lg backdrop-blur-md">
+          <div className="liquid-glass flex flex-col overflow-hidden rounded-2xl">
             <button
               type="button"
               onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
               aria-label="Zoom in"
-              className="flex h-9 w-9 items-center justify-center border-b border-white/10 text-[#e5e7eb] transition hover:bg-white/10"
+              {...glassHandlers}
+              className="liquid-glass-interactive flex h-9 w-9 items-center justify-center border-b border-white/10 transition"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="relative z-10 h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
               aria-label="Zoom out"
-              className="flex h-9 w-9 items-center justify-center text-[#e5e7eb] transition hover:bg-white/10"
+              {...glassHandlers}
+              className="liquid-glass-interactive flex h-9 w-9 items-center justify-center transition"
             >
-              <Minus className="h-4 w-4" />
+              <Minus className="relative z-10 h-4 w-4" />
             </button>
           </div>
         )}
 
         {/* Rotation & Compass controls */}
-        <div className="flex items-center overflow-hidden rounded-xl border border-white/15 bg-[#0e1218]/90 shadow-lg backdrop-blur-md">
+        <div className="liquid-glass-pill flex items-center overflow-hidden">
           <button
             type="button"
             onClick={() => rotateBy(-45)}
             aria-label="Rotate map left"
             title="Rotate left"
-            className="flex h-9 w-9 items-center justify-center border-r border-white/10 text-[#e5e7eb] transition hover:bg-white/10"
+            {...glassHandlers}
+            className="liquid-glass-interactive flex h-9 w-9 items-center justify-center border-r border-white/10 transition"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="relative z-10 h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             onClick={resetNorth}
             aria-label="Reset map north"
             title="Reset North"
-            className="flex h-9 items-center gap-1 px-2 text-[11px] font-semibold text-[#e5e7eb] transition hover:bg-white/10"
+            {...glassHandlers}
+            className="liquid-glass-interactive flex h-9 items-center gap-1 px-2.5 text-[11px] font-semibold transition"
           >
             <Compass
-              className="h-3.5 w-3.5 text-[#4ade80] transition-transform"
+              className="relative z-10 h-3.5 w-3.5 text-[#4ade80] transition-transform"
               style={{ transform: `rotate(${-bearing}deg)` }}
             />
-            {bearing !== 0 && <span>{bearing}°</span>}
+            {bearing !== 0 && <span className="relative z-10">{bearing}°</span>}
           </button>
           <button
             type="button"
             onClick={() => rotateBy(45)}
             aria-label="Rotate map right"
             title="Rotate right"
-            className="flex h-9 w-9 items-center justify-center border-l border-white/10 text-[#e5e7eb] transition hover:bg-white/10"
+            {...glassHandlers}
+            className="liquid-glass-interactive flex h-9 w-9 items-center justify-center border-l border-white/10 transition"
           >
-            <RotateCw className="h-3.5 w-3.5" />
+            <RotateCw className="relative z-10 h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
       {/* Bottom-right GPS Locate button */}
-      <button
+      <LiquidGlassPillButton
         type="button"
         onClick={handleLocateClick}
         aria-label="Use my location for traffic"
         title="Tell me traffic near my location"
-        className={`absolute bottom-3 right-2.5 z-[400] flex h-10 w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-md transition ${
-          userLocation
-            ? 'border-[#22c55e]/60 bg-[#0e1218]/95 text-[#4ade80]'
-            : 'border-white/15 bg-[#0e1218]/90 text-[#e5e7eb] hover:bg-[#171c25]'
+        className={`!absolute bottom-3 right-2.5 z-[400] flex h-10 w-10 items-center justify-center ${
+          userLocation ? '!border-[#22c55e]/60 !text-[#4ade80]' : ''
         }`}
       >
         <LocateFixed
-          className={`h-4 w-4 ${locating ? 'animate-spin text-[#4ade80]' : ''}`}
+          className={`relative z-10 h-4 w-4 ${locating ? 'animate-spin text-[#4ade80]' : ''}`}
         />
-      </button>
+      </LiquidGlassPillButton>
 
       {/* Floating Building / Place Info Card when a building/POI is clicked */}
       {activePlace && !activeCardCorridor && (
-        <div className="absolute bottom-14 left-1/2 z-[410] flex w-[calc(100%-1.5rem)] max-w-xs -translate-x-1/2 items-center justify-between gap-2 rounded-2xl border border-white/15 bg-[#11151c]/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md">
+        <div className="liquid-glass-modal !absolute bottom-14 left-1/2 z-[410] flex w-[calc(100%-1.5rem)] max-w-xs -translate-x-1/2 items-center justify-between gap-2 px-3.5 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
               className="h-3 w-3 shrink-0 rounded-full border border-white/60"
@@ -868,7 +873,7 @@ export default function KampalaMap({
 
       {/* Floating Road Info Card when a road line is clicked */}
       {activeCardCorridor && (
-        <div className="absolute bottom-14 left-1/2 z-[410] w-[calc(100%-1.5rem)] max-w-xs -translate-x-1/2 rounded-2xl border border-white/15 bg-[#11151c]/95 p-3 shadow-2xl backdrop-blur-md">
+        <div className="liquid-glass-modal !absolute bottom-14 left-1/2 z-[410] w-[calc(100%-1.5rem)] max-w-xs -translate-x-1/2 p-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
