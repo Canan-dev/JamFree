@@ -93,7 +93,7 @@ export function useUserLocation() {
       setState('locating');
       setErrorMessage(null);
 
-      // Stage 1: Instant cached/network fix so the user is located in <300ms
+      // Request high-accuracy GPS position (maximumAge: 10s keeps reloads fast without falling back to coarse IP location)
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         (err) => {
@@ -102,23 +102,22 @@ export function useUserLocation() {
           }
         },
         {
-          enableHighAccuracy: false,
-          timeout: 2_500,
-          maximumAge: 60_000,
+          enableHighAccuracy: true,
+          timeout: 8_000,
+          maximumAge: 10_000,
         }
       );
 
       if (enableWatch) {
         stopWatch();
         setLiveTracking(true);
-        // Stage 2: High-accuracy GPS watch to refine position without blocking
         watchIdRef.current = navigator.geolocation.watchPosition(
           handleSuccess,
           handleError,
           {
             enableHighAccuracy: true,
             maximumAge: 5_000,
-            timeout: 10_000,
+            timeout: 12_000,
           }
         );
       }

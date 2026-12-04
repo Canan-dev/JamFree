@@ -648,10 +648,22 @@ export default function KampalaMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !userLocation) return;
-    const recentlyClickedLocate = Date.now() - locateRequestedAtRef.current < 3500;
+    const recentlyClickedLocate = Date.now() - locateRequestedAtRef.current < 8000;
     if (!shouldCenterOnUserRef.current && !recentlyClickedLocate) return;
-    shouldCenterOnUserRef.current = false;
-    locateRequestedAtRef.current = 0;
+
+    const isAccurateFix =
+      userLocation.isSimulated ||
+      typeof userLocation.accuracy !== 'number' ||
+      !Number.isFinite(userLocation.accuracy) ||
+      userLocation.accuracy <= 250;
+
+    // Only consume the centering flag once we get an accurate GPS fix;
+    // if a coarse fix arrived first, keep waiting so the real GPS fix still centers the map.
+    if (isAccurateFix) {
+      shouldCenterOnUserRef.current = false;
+      locateRequestedAtRef.current = 0;
+    }
+
     map.flyTo({
       center: [userLocation.lng, userLocation.lat],
       zoom: 15.2,
@@ -697,7 +709,6 @@ export default function KampalaMap({
     locateRequestedAtRef.current = Date.now();
     shouldCenterOnUserRef.current = true;
     if (userLocation && mapRef.current) {
-      shouldCenterOnUserRef.current = false;
       mapRef.current.flyTo({
         center: [userLocation.lng, userLocation.lat],
         zoom: 15.2,
