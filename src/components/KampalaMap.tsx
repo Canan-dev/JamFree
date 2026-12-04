@@ -205,6 +205,22 @@ export default function KampalaMap({
       shouldCenterOnUserRef.current = false;
     });
 
+    // Suppress transient/aborted tile fetch errors so Next.js dev overlay is not triggered
+    map.on('error', (e) => {
+      const msg = e?.error?.message ?? '';
+      if (
+        msg.includes('Failed to fetch') ||
+        msg.includes('AbortError') ||
+        msg.includes('AJAXError') ||
+        msg.includes('signal is aborted')
+      ) {
+        return;
+      }
+      if (e?.error) {
+        console.warn('[KampalaMap]', msg || e.error);
+      }
+    });
+
     map.on('style.load', () => {
       if (mapLoadedRef.current) return;
       mapLoadedRef.current = true;
@@ -290,14 +306,17 @@ export default function KampalaMap({
         }
       }
 
-      // Google-Maps-style Satellite Hybrid layer (fades in automatically on zoom >= 15)
+      // High-resolution up-to-date Satellite Hybrid layer (fades in automatically on zoom >= 15)
       map.addSource('jamfree-satellite', {
         type: 'raster',
         tiles: [
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+          'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+          'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+          'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
         ],
         tileSize: 256,
-        maxzoom: 19,
+        maxzoom: 20,
       });
 
       map.addLayer(
