@@ -31,6 +31,7 @@ import {
   formatDistance,
 } from '@/lib/location-traffic';
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
+import { LiquidGlassSegmentedBar } from '@/components/LiquidGlassSegmentedBar';
 import { CAUSE_META, formatRelativeTime, STATUS_META } from '@/lib/status-styles';
 import { Corridor, Direction } from '@/types/traffic';
 
@@ -59,7 +60,6 @@ export function JamFreeApp() {
   const [clockLabel, setClockLabel] = useState<string>('');
   const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
-  const [hoveredMobileTab, setHoveredMobileTab] = useState<'map' | 'alerts' | 'settings' | null>(null);
   const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   useEffect(() => {
@@ -624,31 +624,18 @@ export function JamFreeApp() {
         </div>
       </div>
 
-      <div className="flex gap-1.5">
-        {(
-          [
-            { id: 'all', label: 'All Roads' },
-            { id: 'inbound', label: compact ? 'Inbound' : 'Inbound to CBD' },
-            { id: 'outbound', label: 'Outbound' },
-          ] as const
-        ).map((tab) => {
-          const active = directionFilter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setDirectionFilter(tab.id)}
-              className={`min-h-[36px] flex-1 rounded-full px-3 text-xs font-semibold transition ${
-                active
-                  ? 'bg-[#22c55e] text-[#090b0e]'
-                  : 'border border-white/10 bg-[#11151c] text-[#9ca3af] hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <LiquidGlassSegmentedBar
+        ariaLabel="Filter roads by direction"
+        fullWidth
+        size="sm"
+        value={directionFilter}
+        onChange={setDirectionFilter}
+        items={[
+          { id: 'all', label: 'All Roads' },
+          { id: 'inbound', label: compact ? 'Inbound' : 'Inbound to CBD' },
+          { id: 'outbound', label: 'Outbound' },
+        ]}
+      />
 
       {loading ? (
         <div className="space-y-2">
@@ -714,50 +701,25 @@ export function JamFreeApp() {
           </div>
         </div>
 
-        {/* Desktop Center Pill Navigation */}
-        <nav
-          aria-label="Primary navigation"
-          className="liquid-glass-pill hidden items-center gap-1 p-1 lg:flex"
-        >
-          {(
-            [
+        {/* Desktop Center Liquid Glass Segmented Navigation */}
+        <div className="hidden lg:block">
+          <LiquidGlassSegmentedBar
+            ariaLabel="Primary navigation"
+            value={activeTab}
+            onChange={setActiveTab}
+            items={[
               { id: 'map', label: 'Live Map', icon: MapIcon },
               { id: 'roads', label: 'Roads', icon: Route },
-              { id: 'alerts', label: 'Alerts', icon: Bell, badge: alertCorridors.length },
+              {
+                id: 'alerts',
+                label: 'Alerts',
+                icon: Bell,
+                badge: alertCorridors.length,
+              },
               { id: 'settings', label: 'Settings', icon: SettingsIcon },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                {...glassHandlers}
-                className={`liquid-glass-interactive relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-[#22c55e] text-[#090b0e] shadow-sm'
-                    : 'text-[var(--lg-text-muted)] hover:text-[var(--lg-text)]'
-                }`}
-              >
-                <Icon className="relative z-10 h-3.5 w-3.5" />
-                <span className="relative z-10">{item.label}</span>
-                {'badge' in item && item.badge > 0 && (
-                  <span
-                    className={`relative z-10 ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                      active
-                        ? 'bg-[#090b0e]/20 text-[#090b0e]'
-                        : 'bg-[#ef4444] text-white'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+            ]}
+          />
+        </div>
 
         {/* Right Controls: Live clock, Driver Mode, Refresh */}
         <div className="flex items-center gap-2">
@@ -913,14 +875,15 @@ export function JamFreeApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating iOS Liquid Glass Dock */}
-      <nav
-        aria-label="Mobile navigation"
-        onPointerLeave={() => setHoveredMobileTab(null)}
-        className="liquid-glass-nav z-20 mx-4 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1.5 flex shrink-0 items-center gap-1 p-1.5 lg:hidden"
-      >
-        {(
-          [
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating iOS Camera-Style Liquid Glass Segmented Pill */}
+      <div className="z-20 mx-4 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1.5 shrink-0 lg:hidden">
+        <LiquidGlassSegmentedBar
+          ariaLabel="Mobile navigation"
+          fullWidth
+          stacked
+          value={activeTab === 'roads' ? 'map' : activeTab}
+          onChange={setActiveTab}
+          items={[
             { id: 'map', label: 'Map', icon: MapIcon },
             {
               id: 'alerts',
@@ -929,63 +892,9 @@ export function JamFreeApp() {
               badge: alertCorridors.length,
             },
             { id: 'settings', label: 'Settings', icon: SettingsIcon },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          const hovered = hoveredMobileTab === item.id && !active;
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              onPointerEnter={() => setHoveredMobileTab(item.id)}
-              onPointerLeave={(e) => {
-                glassHandlers.onPointerLeave(e);
-                setHoveredMobileTab((prev) => (prev === item.id ? null : prev));
-              }}
-              onPointerMove={glassHandlers.onPointerMove}
-              onTouchMove={glassHandlers.onTouchMove}
-              onTouchEnd={glassHandlers.onTouchEnd}
-              onTouchCancel={glassHandlers.onTouchCancel}
-              className={`liquid-glass-interactive relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] text-[11px] font-semibold transition-colors duration-200 ${
-                active
-                  ? 'text-[#22c55e]'
-                  : hovered
-                    ? 'text-[var(--lg-text)]'
-                    : 'text-[var(--lg-text-muted)]'
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="mobile-nav-liquid-glass"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="pointer-events-none absolute inset-0 rounded-[22px] border border-white/30 bg-gradient-to-b from-white/[0.24] via-white/[0.12] to-white/[0.06] shadow-[inset_0_1px_1px_rgba(255,255,255,0.45),0_6px_18px_rgba(0,0,0,0.35)] backdrop-blur-xl"
-                />
-              )}
-
-              {hovered && (
-                <motion.span
-                  layoutId="mobile-nav-hover-glass"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="pointer-events-none absolute inset-0 rounded-[22px] border border-white/20 bg-gradient-to-b from-white/[0.16] via-white/[0.08] to-white/[0.03] shadow-[inset_0_1px_1px_rgba(255,255,255,0.32),0_4px_12px_rgba(0,0,0,0.25)] backdrop-blur-lg"
-                />
-              )}
-
-              <div className="relative z-10">
-                <Icon className="h-5 w-5" />
-                {'badge' in item && item.badge > 0 && (
-                  <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ef4444] px-1 text-[9px] font-bold text-white shadow-sm">
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-              <span className="relative z-10">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+          ]}
+        />
+      </div>
     </div>
   );
 }
