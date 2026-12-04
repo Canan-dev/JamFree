@@ -770,9 +770,9 @@ export function JamFreeApp() {
         {activeTab === 'map' && (
           <>
             {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below */}
-            {isDesktop === false && (
-              <div className="flex min-h-0 flex-1 flex-col lg:hidden">
-                <div className="h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
+            <div className="flex min-h-0 flex-1 flex-col lg:hidden">
+              <div className="h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
+                {isDesktop === false ? (
                   <KampalaMap
                     corridors={corridors}
                     selectedCorridorId={selectedId}
@@ -783,20 +783,24 @@ export function JamFreeApp() {
                     layoutKey={`mobile-${activeTab}`}
                     compactControls
                   />
-                </div>
-
-                <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
-                  {renderLocationTrafficCard(true)}
-                  <RoadsOverview corridors={corridors} compact />
-                  {renderFilterAndList(true)}
-                </div>
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-[#141921] text-sm text-[#9ca3af]">
+                    Loading Kampala map…
+                  </div>
+                )}
               </div>
-            )}
+
+              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+                {renderLocationTrafficCard(true)}
+                <RoadsOverview corridors={corridors} compact />
+                {renderFilterAndList(true)}
+              </div>
+            </div>
 
             {/* DESKTOP VIEW (>= 1024px): Prominent Live Map + 3-Column Dashboard below */}
-            {isDesktop === true && (
-              <div className="hidden min-h-0 flex-1 flex-col lg:flex">
-                <div className="h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
+            <div className="hidden min-h-0 flex-1 flex-col lg:flex">
+              <div className="h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
+                {isDesktop === true ? (
                   <KampalaMap
                     corridors={corridors}
                     selectedCorridorId={selectedId}
@@ -806,43 +810,47 @@ export function JamFreeApp() {
                     onRequestLocation={() => location.requestLocation(true)}
                     layoutKey={`desktop-${activeTab}`}
                   />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-[#141921] text-sm text-[#9ca3af]">
+                    Loading Kampala map…
+                  </div>
+                )}
+              </div>
+
+              <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
+                {/* Left Column: Roads Overview + Location Traffic */}
+                <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+                  <RoadsOverview corridors={corridors} />
+                  {renderLocationTrafficCard(false)}
                 </div>
 
-                <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
-                  {/* Left Column: Roads Overview + Location Traffic */}
-                  <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-                    <RoadsOverview corridors={corridors} />
-                    {renderLocationTrafficCard(false)}
-                  </div>
+                {/* Middle Column: Filter Tabs + Road List */}
+                <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
+                  {renderFilterAndList(false)}
+                </div>
 
-                  {/* Middle Column: Filter Tabs + Road List */}
-                  <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
-                    {renderFilterAndList(false)}
-                  </div>
-
-                  {/* Right Column: Alerts */}
-                  <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
-                    <div className="flex items-center justify-between px-1">
-                      <div className="flex items-center gap-2">
-                        <Bell className="h-4 w-4 text-[#fbbf24]" />
-                        <h2 className="text-sm font-semibold text-white">
-                          Alerts
-                        </h2>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('alerts')}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
-                      >
-                        <span>See all</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                {/* Right Column: Alerts */}
+                <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
+                  <div className="flex items-center justify-between px-1">
+                    <div className="flex items-center gap-2">
+                      <Bell className="h-4 w-4 text-[#fbbf24]" />
+                      <h2 className="text-sm font-semibold text-white">
+                        Alerts
+                      </h2>
                     </div>
-                    {renderAlertsList(4)}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('alerts')}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
+                    >
+                      <span>See all</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
                   </div>
+                  {renderAlertsList(4)}
                 </div>
               </div>
-            )}
+            </div>
           </>
         )}
 
