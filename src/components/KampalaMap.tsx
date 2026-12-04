@@ -70,6 +70,9 @@ interface KampalaMapProps {
   locating: boolean;
   onSelectCorridor: (corridor: Corridor) => void;
   onRequestLocation: () => void;
+  onPickLocation?: (lat: number, lng: number) => void;
+  pickingLocation?: boolean;
+  onCancelPickLocation?: () => void;
   layoutKey?: string | boolean;
   compactControls?: boolean;
 }
@@ -125,6 +128,9 @@ export default function KampalaMap({
   locating,
   onSelectCorridor,
   onRequestLocation,
+  onPickLocation,
+  pickingLocation = false,
+  onCancelPickLocation,
   layoutKey,
   compactControls = false,
 }: KampalaMapProps) {
@@ -154,11 +160,15 @@ export default function KampalaMap({
 
   const corridorsRef = useRef(corridors);
   const onSelectRef = useRef(onSelectCorridor);
+  const pickingLocationRef = useRef(pickingLocation);
+  const onPickLocationRef = useRef(onPickLocation);
 
   useEffect(() => {
     corridorsRef.current = corridors;
     onSelectRef.current = onSelectCorridor;
-  }, [corridors, onSelectCorridor]);
+    pickingLocationRef.current = pickingLocation;
+    onPickLocationRef.current = onPickLocation;
+  }, [corridors, onSelectCorridor, pickingLocation, onPickLocation]);
 
   const selectedCorridor = useMemo(
     () => corridors.find((c) => c.id === selectedCorridorId) ?? null,
@@ -504,7 +514,15 @@ export default function KampalaMap({
         map.getCanvas().style.cursor = '';
       });
 
+      map.on('click', (e) => {
+        if (pickingLocationRef.current && onPickLocationRef.current) {
+          onPickLocationRef.current(e.lngLat.lat, e.lngLat.lng);
+          return;
+        }
+      });
+
       map.on('click', 'jamfree-corridors-line', (e) => {
+        if (pickingLocationRef.current) return;
         const featureId = e.features?.[0]?.properties?.id as string | undefined;
         if (!featureId) return;
         const found = corridorsRef.current.find((c) => c.id === featureId);
@@ -739,7 +757,25 @@ export default function KampalaMap({
           : 'relative h-full w-full overflow-hidden bg-[#141921]'
       }
     >
-      <div ref={mapContainerRef} className="h-full w-full" />
+      <div
+        ref={mapContainerRef}
+        className={`h-full w-full ${pickingLocation ? 'cursor-crosshair' : ''}`}
+      />
+
+      {pickingLocation && (
+        <div className="liquid-glass-pill !absolute left-1/2 top-3 z-[420] flex -translate-x-1/2 items-center gap-2 px-3.5 py-1.5 text-xs font-semibold text-[#FFD60A]">
+          <span>Tap your exact spot on the map</span>
+          {onCancelPickLocation && (
+            <button
+              type="button"
+              onClick={onCancelPickLocation}
+              className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] text-white hover:bg-white/25"
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Top-right floating Legend + Satellite + Fullscreen pills */}
       <div className="absolute right-2.5 top-2.5 z-[400] flex items-center gap-2">

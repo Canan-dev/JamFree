@@ -11,6 +11,8 @@ export type LocationPermissionState =
   | 'unavailable'
   | 'error';
 
+const PINNED_LOCATION_KEY = 'jamfree_pinned_location_v1';
+
 export const KAMPALA_DEMO_SPOTS: { label: string; lat: number; lng: number }[] = [
   { label: 'Clock Tower (Entebbe Rd)', lat: 0.3088, lng: 32.5784 },
   { label: 'Nakawa (Jinja Rd)', lat: 0.3264, lng: 32.6175 },
@@ -83,7 +85,37 @@ export function useUserLocation() {
   }, []);
 
   const requestLocation = useCallback(
-    (enableWatch = true) => {
+    (enableWatch = true, ignoreSavedPin = false) => {
+      // If user previously pinned their exact spot on the map, honor it on reload
+      if (!ignoreSavedPin && typeof window !== 'undefined') {
+        try {
+          const saved = window.localStorage.getItem(PINNED_LOCATION_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved) as {
+              lat: number;
+              lng: number;
+              label?: string;
+            };
+            if (Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng)) {
+              stopWatch();
+              setLiveTracking(false);
+              setCoords({
+                lat: parsed.lat,
+                lng: parsed.lng,
+                accuracy: 10,
+                isSimulated: true,
+                label: parsed.label ?? 'Pinned Spot',
+              });
+              setState('active');
+              setErrorMessage(null);
+              return;
+            }
+          }
+        } catch {
+          // ignore localStorage errors
+        }
+      }
+
       if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
         setState('unavailable');
         setErrorMessage('Geolocation is not supported by this browser.');
@@ -93,7 +125,7 @@ export function useUserLocation() {
       setState('locating');
       setErrorMessage(null);
 
-      // Request high-accuracy GPS position (maximumAge: 10s keeps reloads fast without falling back to coarse IP location)
+      // Request fresh high-accuracy GPS position (maximumAge: 0 avoids stale cached positions)
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         (err) => {
@@ -103,8 +135,8 @@ export function useUserLocation() {
         },
         {
           enableHighAccuracy: true,
-          timeout: 8_000,
-          maximumAge: 10_000,
+          timeout: 10_000,
+          maximumAge: 0,
         }
       );
 
@@ -116,13 +148,41 @@ export function useUserLocation() {
           handleError,
           {
             enableHighAccuracy: true,
-            maximumAge: 5_000,
+            maximumAge: 0,
             timeout: 12_000,
           }
         );
       }
     },
     [handleError, handleSuccess, stopWatch]
+  );
+
+  const setManualLocation = useCallback(
+    (lat: number, lng: number, label = 'My Pinned Spot') => {
+      stopWatch();
+      bestFixRef.current = null;
+      setLiveTracking(false);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            PINNED_LOCATION_KEY,
+            JSON.stringify({ lat, lng, label })
+          );
+        } catch {
+          // ignore
+        }
+      }
+      setCoords({
+        lat,
+        lng,
+        accuracy: 10,
+        isSimulated: true,
+        label,
+      });
+      setState('active');
+      setErrorMessage(null);
+    },
+    [stopWatch]
   );
 
   const setDemoLocation = useCallback(
@@ -145,6 +205,13 @@ export function useUserLocation() {
   const clearLocation = useCallback(() => {
     stopWatch();
     bestFixRef.current = null;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(PINNED_LOCATION_KEY);
+      } catch {
+        // ignore
+      }
+    }
     setLiveTracking(false);
     setCoords(null);
     setState('idle');
@@ -162,6 +229,7 @@ export function useUserLocation() {
     liveTracking,
     requestLocation,
     setDemoLocation,
+    setManualLocation,
     clearLocation,
   };
 }

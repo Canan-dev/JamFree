@@ -60,6 +60,7 @@ export function JamFreeApp() {
   const [clockLabel, setClockLabel] = useState<string>('');
   const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  const [pickingLocation, setPickingLocation] = useState(false);
   const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   useEffect(() => {
@@ -252,9 +253,16 @@ export function JamFreeApp() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
                   {location.coords.isSimulated
-                    ? `Demo: ${location.coords.label}`
+                    ? location.coords.label ?? 'Pinned Spot'
                     : 'Traffic Near You'}
                 </span>
+                {!location.coords.isSimulated &&
+                  typeof location.coords.accuracy === 'number' &&
+                  location.coords.accuracy > 500 && (
+                    <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                      Approx. GPS (±{(location.coords.accuracy / 1000).toFixed(1)} km)
+                    </span>
+                  )}
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${nearestMeta.badgeClass}`}
                 >
@@ -275,6 +283,32 @@ export function JamFreeApp() {
                   {locationSummary.detail}
                 </p>
               )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('map');
+                    setPickingLocation((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-medium text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+                >
+                  <MapPin className="h-3 w-3 text-[#FFD60A]" />
+                  <span>{pickingLocation ? 'Tap map to pin…' : 'Pin exact spot'}</span>
+                </button>
+                {location.coords.label === 'My Pinned Spot' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      location.clearLocation();
+                      location.requestLocation(true, true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-medium text-slate-300 transition hover:border-white/25 hover:text-white"
+                  >
+                    <LocateFixed className="h-3 w-3 text-[#4ade80]" />
+                    <span>Use Live GPS</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -780,6 +814,12 @@ export function JamFreeApp() {
                     locating={location.state === 'locating'}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true)}
+                    pickingLocation={pickingLocation}
+                    onPickLocation={(lat, lng) => {
+                      location.setManualLocation(lat, lng, 'My Pinned Spot');
+                      setPickingLocation(false);
+                    }}
+                    onCancelPickLocation={() => setPickingLocation(false)}
                     layoutKey={`mobile-${activeTab}`}
                     compactControls
                   />
@@ -808,6 +848,12 @@ export function JamFreeApp() {
                     locating={location.state === 'locating'}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true)}
+                    pickingLocation={pickingLocation}
+                    onPickLocation={(lat, lng) => {
+                      location.setManualLocation(lat, lng, 'My Pinned Spot');
+                      setPickingLocation(false);
+                    }}
+                    onCancelPickLocation={() => setPickingLocation(false)}
                     layoutKey={`desktop-${activeTab}`}
                   />
                 ) : (
