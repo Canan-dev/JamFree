@@ -306,14 +306,14 @@ export default function KampalaMap({
         }
       }
 
-      // High-resolution up-to-date Satellite Hybrid layer (fades in automatically on zoom >= 15)
+      // High-resolution Retina Satellite Hybrid layer (fades in automatically on zoom >= 15)
       map.addSource('jamfree-satellite', {
         type: 'raster',
         tiles: [
-          'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-          'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-          'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-          'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+          'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+          'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+          'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+          'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
         ],
         tileSize: 256,
         maxzoom: 20,
@@ -325,6 +325,10 @@ export default function KampalaMap({
           type: 'raster',
           source: 'jamfree-satellite',
           paint: {
+            'raster-saturation': 0.28,
+            'raster-contrast': 0.14,
+            'raster-brightness-min': 0.02,
+            'raster-resampling': 'linear',
             'raster-opacity': [
               'interpolate',
               ['linear'],
