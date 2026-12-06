@@ -34,6 +34,8 @@ export interface DestinationRouteAnalysis {
   currentCorridor: NearbyCorridorMatch;
   currentReachedName: string;
   routeCorridors: NearbyCorridorMatch[];
+  jammedRouteNames: string[];
+  slowRouteNames: string[];
   hasJam: boolean;
   overallStatus: TrafficStatus;
   statusHeadline: string;
@@ -87,10 +89,34 @@ function estimateTravelMinutes(
   return Math.max(2, Math.round((roadDistanceKm / Math.max(6, effectiveSpeed)) * 60));
 }
 
+export function trimRouteToOrigin(
+  routeCoordinates: [number, number][],
+  origin: { lat: number; lng: number }
+): [number, number][] {
+  if (routeCoordinates.length < 2) return routeCoordinates;
+
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < routeCoordinates.length; i += 1) {
+    const [lng, lat] = routeCoordinates[i];
+    const d = haversineKm(origin.lat, origin.lng, lat, lng);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+
+  // Keep remaining points from the next vertex onward so the line never backtracks
+  const nextIdx = Math.min(routeCoordinates.length - 1, bestIdx + 1);
+  return [[origin.lng, origin.lat], ...routeCoordinates.slice(nextIdx)];
+}
+
 export function analyzeDestinationRoute(
   userLocation: UserCoordinates | null,
   destination: DestinationPlace,
-  corridors: Corridor[]
+  corridors: Corridor[],
+  routeCoordinates?: [number, number][] | null,
+  roadDistanceOverrideKm?: number | null
 ): DestinationRouteAnalysis | null {
   if (corridors.length === 0) return null;
 
@@ -109,7 +135,13 @@ export function analyzeDestinationRoute(
     destination.lng
   );
   const arrived = directDistanceKm <= 0.15;
-  const roadDistanceKm = arrived ? 0 : Math.max(0.2, directDistanceKm * 1.32);
+  const roadDistanceKm = arrived
+    ? 0
+    : typeof roadDistanceOverrideKm === 'number' &&
+        Number.isFinite(roadDistanceOverrideKm) &&
+        roadDistanceOverrideKm > 0
+      ? Math.max(0.2, roadDistanceOverrideKm)
+      : Math.max(0.2, directDistanceKm * 1.32);
 
   // Closest corridor to user's current position ("where I have reached")
   const originRanked: NearbyCorridorMatch[] = corridors
@@ -135,20 +167,42 @@ export function analyzeDestinationRoute(
 
   const destinationCorridor = destRanked[0];
 
-  // Sample points along the straight-line path to detect corridors on the way
-  const sampleCount = Math.min(8, Math.max(3, Math.ceil(directDistanceKm / 1.5)));
+  // Sample points along the actual road polyline (or straight-line fallback) to detect corridors on the way
   const corridorById = new Map(corridors.map((c) => [c.id, c]));
   const minPathDist = new Map<string, number>();
 
-  for (let i = 0; i <= sampleCount; i += 1) {
-    const t = i / sampleCount;
-    const sLat = origin.lat + (destination.lat - origin.lat) * t;
-    const sLng = origin.lng + (destination.lng - origin.lng) * t;
+  if (routeCoordinates && routeCoordinates.length >= 2) {
+    const step = Math.max(1, Math.floor(routeCoordinates.length / 24));
+    for (let i = 0; i < routeCoordinates.length; i += step) {
+      const [sLng, sLat] = routeCoordinates[i];
+      for (const c of corridors) {
+        const d = distanceToCorridorKm(sLat, sLng, c);
+        const prev = minPathDist.get(c.id);
+        if (prev === undefined || d < prev) {
+          minPathDist.set(c.id, d);
+        }
+      }
+    }
+    const [endLng, endLat] = routeCoordinates[routeCoordinates.length - 1];
     for (const c of corridors) {
-      const d = distanceToCorridorKm(sLat, sLng, c);
+      const d = distanceToCorridorKm(endLat, endLng, c);
       const prev = minPathDist.get(c.id);
       if (prev === undefined || d < prev) {
         minPathDist.set(c.id, d);
+      }
+    }
+  } else {
+    const sampleCount = Math.min(8, Math.max(3, Math.ceil(directDistanceKm / 1.5)));
+    for (let i = 0; i <= sampleCount; i += 1) {
+      const t = i / sampleCount;
+      const sLat = origin.lat + (destination.lat - origin.lat) * t;
+      const sLng = origin.lng + (destination.lng - origin.lng) * t;
+      for (const c of corridors) {
+        const d = distanceToCorridorKm(sLat, sLng, c);
+        const prev = minPathDist.get(c.id);
+        if (prev === undefined || d < prev) {
+          minPathDist.set(c.id, d);
+        }
       }
     }
   }
@@ -310,6 +364,8 @@ export function analyzeDestinationRoute(
     currentCorridor,
     currentReachedName,
     routeCorridors,
+    jammedRouteNames: jammedOnRoute.map((r) => r.corridor.name),
+    slowRouteNames: slowOnRoute.map((r) => r.corridor.name),
     hasJam,
     overallStatus,
     statusHeadline,

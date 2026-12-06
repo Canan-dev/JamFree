@@ -39,21 +39,30 @@ export function buildDriverBriefing(
     ];
 
     if (routeAnalysis.hasJam) {
-      const jamLabel =
-        routeAnalysis.overallStatus === 'jammed' ? 'Heavy jam' : 'Slow traffic';
-      parts.push(
-        `${jamLabel} ahead near ${routeAnalysis.destinationCorridor.corridor.name}.`
-      );
+      const jamRoads =
+        routeAnalysis.jammedRouteNames.length > 0
+          ? routeAnalysis.jammedRouteNames.slice(0, 2).join(' and ')
+          : routeAnalysis.destinationCorridor.corridor.name;
+      const slowRoads = routeAnalysis.slowRouteNames.slice(0, 2).join(' and ');
+
+      if (routeAnalysis.overallStatus === 'jammed') {
+        parts.push(`Heavy jam on the road you will pass through: ${jamRoads}.`);
+      } else {
+        parts.push(
+          `Slow traffic on the road ahead: ${slowRoads || jamRoads}.`
+        );
+      }
+
       if (routeAnalysis.alternativeRoads.length > 0) {
         const best = routeAnalysis.alternativeRoads[0];
         parts.push(
-          `Suggested ${
-            best.jamLevel === 'clear' ? 'jam-free' : 'lower-jam'
-          } road: ${best.corridor.name}, about ${formatEtaDuration(best.etaMinutes)}.`
+          `You can pass via ${best.corridor.name}, which has ${
+            best.jamLevel === 'clear' ? 'no jam' : 'lower jam'
+          }, about ${formatEtaDuration(best.etaMinutes)}.`
         );
       }
     } else {
-      parts.push('The road ahead is clear.');
+      parts.push('All roads on your route ahead are clear with no jam.');
     }
 
     return parts.join(' ');
@@ -163,6 +172,7 @@ export function useDriverAudio(
   const lastSpokenAtRef = useRef<number>(0);
   const lastReachedIdRef = useRef<string | null>(null);
   const lastEtaMinutesRef = useRef<number | null>(null);
+  const lastDestIdRef = useRef<string | null>(null);
   const arrivedAnnouncedDestIdRef = useRef<string | null>(null);
 
   const supported = useSyncExternalStore(
@@ -272,10 +282,24 @@ export function useDriverAudio(
 
   // Live Driver Mode progress & arrival announcements during an active trip
   useEffect(() => {
-    if (!enabled || !routeAnalysis) return;
+    if (!enabled || !routeAnalysis) {
+      if (!routeAnalysis) lastDestIdRef.current = null;
+      return;
+    }
 
     const destId = routeAnalysis.destination.id;
     const currentId = routeAnalysis.currentCorridor.corridor.id;
+
+    // 0. If user picks a new destination while Driver Mode is already active, brief them immediately
+    if (lastDestIdRef.current !== destId) {
+      lastDestIdRef.current = destId;
+      lastReachedIdRef.current = currentId;
+      lastEtaMinutesRef.current = routeAnalysis.etaMinutes;
+      if (!routeAnalysis.arrived) {
+        speakBriefing();
+        return;
+      }
+    }
 
     // 1. Announce arrival once when user reaches destination
     if (routeAnalysis.arrived) {
@@ -298,20 +322,29 @@ export function useDriverAudio(
       lastReachedIdRef.current !== null && lastReachedIdRef.current !== currentId;
     const etaChangedSignificantly =
       lastEtaMinutesRef.current !== null &&
-      Math.abs(lastEtaMinutesRef.current - routeAnalysis.etaMinutes) >= 3;
-    const enoughTimePassed = now - lastSpokenAtRef.current >= 45_000;
+      Math.abs(lastEtaMinutesRef.current - routeAnalysis.etaMinutes) >= 2;
+    const enoughTimePassed = now - lastSpokenAtRef.current >= 35_000;
 
     if ((corridorChanged || etaChangedSignificantly) && enoughTimePassed) {
+      const jamHint =
+        routeAnalysis.hasJam && routeAnalysis.alternativeRoads.length > 0
+          ? ` Jam ahead on ${
+              routeAnalysis.jammedRouteNames[0] ??
+              routeAnalysis.destinationCorridor.corridor.name
+            }; you can pass via ${routeAnalysis.alternativeRoads[0].corridor.name}.`
+          : routeAnalysis.hasJam
+            ? ` Watch out for jam ahead.`
+            : ' Road ahead is clear.';
       speakText(
-        `Update: You have reached ${routeAnalysis.currentReachedName}. ${formatEtaDuration(
+        `You have reached ${routeAnalysis.currentReachedName}. ${formatEtaDuration(
           routeAnalysis.etaMinutes
-        )} left to ${routeAnalysis.destination.name}.`
+        )} remaining to ${routeAnalysis.destination.name}.${jamHint}`
       );
     }
 
     lastReachedIdRef.current = currentId;
     lastEtaMinutesRef.current = routeAnalysis.etaMinutes;
-  }, [enabled, routeAnalysis, speakText]);
+  }, [enabled, routeAnalysis, speakBriefing, speakText]);
 
   useEffect(() => {
     return () => {

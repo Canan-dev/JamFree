@@ -19,7 +19,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { RoadsOverview } from '@/components/RoadsOverview';
@@ -30,11 +30,13 @@ import {
   analyzeLocationTraffic,
   distanceToCorridorKm,
   formatDistance,
+  haversineKm,
 } from '@/lib/location-traffic';
 import {
   analyzeDestinationRoute,
   DestinationPlace,
   formatEtaDuration,
+  trimRouteToOrigin,
 } from '@/lib/route-planner';
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { LiquidGlassSegmentedBar } from '@/components/LiquidGlassSegmentedBar';
@@ -68,6 +70,16 @@ export function JamFreeApp() {
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [pickingLocation, setPickingLocation] = useState(false);
   const [destination, setDestination] = useState<DestinationPlace | null>(null);
+  const [routeState, setRouteState] = useState<{
+    destId: string;
+    coords: [number, number][];
+    distanceKm: number | null;
+  } | null>(null);
+  const lastFetchedRouteRef = useRef<{
+    destId: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
   const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   useEffect(() => {
@@ -155,6 +167,89 @@ export function JamFreeApp() {
     };
   }, [formatUpdatedLabel, lastUpdatedTime]);
 
+  // Fetch real road-following polyline from /api/route when destination changes or user moves > 350m
+  useEffect(() => {
+    if (!destination) {
+      lastFetchedRouteRef.current = null;
+      return;
+    }
+
+    const originLat = location.coords?.lat ?? 0.3136;
+    const originLng = location.coords?.lng ?? 32.5811;
+    const prev = lastFetchedRouteRef.current;
+
+    if (
+      prev &&
+      prev.destId === destination.id &&
+      haversineKm(prev.lat, prev.lng, originLat, originLng) < 0.35
+    ) {
+      return;
+    }
+
+    lastFetchedRouteRef.current = {
+      destId: destination.id,
+      lat: originLat,
+      lng: originLng,
+    };
+
+    let active = true;
+    const destId = destination.id;
+    const destLat = destination.lat;
+    const destLng = destination.lng;
+
+    const loadRoute = async () => {
+      try {
+        const res = await fetch(
+          `/api/route?fromLat=${originLat}&fromLng=${originLng}&toLat=${destLat}&toLng=${destLng}`
+        );
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as {
+          coordinates?: [number, number][];
+          distanceKm?: number | null;
+        };
+        if (!active) return;
+        if (Array.isArray(data.coordinates) && data.coordinates.length >= 2) {
+          setRouteState({
+            destId,
+            coords: data.coordinates,
+            distanceKm:
+              typeof data.distanceKm === 'number' &&
+              Number.isFinite(data.distanceKm)
+                ? data.distanceKm
+                : null,
+          });
+        }
+      } catch {
+        // Keep existing or fallback route
+      }
+    };
+
+    void loadRoute();
+    return () => {
+      active = false;
+    };
+  }, [destination, location.coords?.lat, location.coords?.lng]);
+
+  const liveRouteCoordinates = useMemo(() => {
+    if (
+      !destination ||
+      !routeState ||
+      routeState.destId !== destination.id ||
+      routeState.coords.length < 2
+    ) {
+      return null;
+    }
+    const origin = location.coords
+      ? { lat: location.coords.lat, lng: location.coords.lng }
+      : { lat: 0.3136, lng: 32.5811 };
+    return trimRouteToOrigin(routeState.coords, origin);
+  }, [destination, routeState, location.coords]);
+
+  const osrmDistanceKm =
+    destination && routeState && routeState.destId === destination.id
+      ? routeState.distanceKm
+      : null;
+
   const locationSummary = useMemo(() => {
     if (!location.coords) return null;
     return analyzeLocationTraffic(location.coords, corridors);
@@ -162,10 +257,30 @@ export function JamFreeApp() {
 
   const routeAnalysis = useMemo(() => {
     if (!destination) return null;
-    return analyzeDestinationRoute(location.coords, destination, corridors);
-  }, [location.coords, destination, corridors]);
+    return analyzeDestinationRoute(
+      location.coords,
+      destination,
+      corridors,
+      liveRouteCoordinates,
+      osrmDistanceKm
+    );
+  }, [location.coords, destination, corridors, liveRouteCoordinates, osrmDistanceKm]);
 
   const driverAudio = useDriverAudio(corridors, locationSummary, routeAnalysis);
+
+  const handleToggleDriverMode = () => {
+    if (!driverAudio.enabled && !location.coords) {
+      location.requestLocation(true, true);
+    }
+    driverAudio.toggle();
+  };
+
+  const handleStartDriverMode = () => {
+    if (!location.coords) {
+      location.requestLocation(true, true);
+    }
+    driverAudio.enable();
+  };
 
   const corridorMap = useMemo(
     () => new Map(corridors.map((c) => [c.id, c])),
@@ -778,7 +893,7 @@ export function JamFreeApp() {
           <motion.button
             type="button"
             whileTap={{ scale: 0.95 }}
-            onClick={driverAudio.toggle}
+            onClick={handleToggleDriverMode}
             disabled={!driverAudio.supported}
             aria-pressed={driverAudio.enabled}
             {...glassHandlers}
@@ -878,6 +993,8 @@ export function JamFreeApp() {
                     locationError={location.errorMessage}
                     destination={destination}
                     routeOrigin={routeAnalysis?.origin ?? null}
+                    routeCoordinates={liveRouteCoordinates}
+                    followUser={driverAudio.enabled}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true, true)}
                     pickingLocation={pickingLocation}
@@ -905,7 +1022,7 @@ export function JamFreeApp() {
                   onSelectDestination={(place) => setDestination(place)}
                   onClearDestination={() => setDestination(null)}
                   onFocusCorridor={handleFocusCorridor}
-                  onStartDriverMode={driverAudio.enable}
+                  onStartDriverMode={handleStartDriverMode}
                   onSpeakRouteUpdate={driverAudio.speakBriefing}
                   compact
                 />
@@ -927,6 +1044,8 @@ export function JamFreeApp() {
                     locationError={location.errorMessage}
                     destination={destination}
                     routeOrigin={routeAnalysis?.origin ?? null}
+                    routeCoordinates={liveRouteCoordinates}
+                    followUser={driverAudio.enabled}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true, true)}
                     pickingLocation={pickingLocation}
@@ -955,7 +1074,7 @@ export function JamFreeApp() {
                     onSelectDestination={(place) => setDestination(place)}
                     onClearDestination={() => setDestination(null)}
                     onFocusCorridor={handleFocusCorridor}
-                    onStartDriverMode={driverAudio.enable}
+                    onStartDriverMode={handleStartDriverMode}
                     onSpeakRouteUpdate={driverAudio.speakBriefing}
                   />
                   {renderLocationTrafficCard(false)}

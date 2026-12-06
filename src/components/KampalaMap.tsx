@@ -78,6 +78,8 @@ interface KampalaMapProps {
   locationError?: string | null;
   destination?: MapDestination | null;
   routeOrigin?: { lat: number; lng: number } | null;
+  routeCoordinates?: [number, number][] | null;
+  followUser?: boolean;
   onSelectCorridor: (corridor: Corridor) => void;
   onRequestLocation: () => void;
   onPickLocation?: (lat: number, lng: number) => void;
@@ -133,8 +135,24 @@ function buildUserGeoJson(
 
 function buildRouteGeoJson(
   origin: { lat: number; lng: number } | null | undefined,
-  destination: MapDestination | null | undefined
+  destination: MapDestination | null | undefined,
+  routeCoordinates?: [number, number][] | null
 ): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+  if (routeCoordinates && routeCoordinates.length >= 2) {
+    return {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: routeCoordinates,
+          },
+        },
+      ],
+    };
+  }
   if (!origin || !destination) {
     return { type: 'FeatureCollection', features: [] };
   }
@@ -185,6 +203,8 @@ export default function KampalaMap({
   locationError = null,
   destination = null,
   routeOrigin = null,
+  routeCoordinates = null,
+  followUser = false,
   onSelectCorridor,
   onRequestLocation,
   onPickLocation,
@@ -224,6 +244,8 @@ export default function KampalaMap({
   const nearbyPlacesRef = useRef(nearbyPlaces);
   const destinationRef = useRef(destination);
   const routeOriginRef = useRef(routeOrigin);
+  const routeCoordinatesRef = useRef(routeCoordinates);
+  const followUserRef = useRef(followUser);
   const lastFlownDestIdRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectCorridor);
   const pickingLocationRef = useRef(pickingLocation);
@@ -236,6 +258,8 @@ export default function KampalaMap({
     nearbyPlacesRef.current = nearbyPlaces;
     destinationRef.current = destination;
     routeOriginRef.current = routeOrigin;
+    routeCoordinatesRef.current = routeCoordinates;
+    followUserRef.current = followUser;
     onSelectRef.current = onSelectCorridor;
     pickingLocationRef.current = pickingLocation;
     onPickLocationRef.current = onPickLocation;
@@ -246,6 +270,8 @@ export default function KampalaMap({
     nearbyPlaces,
     destination,
     routeOrigin,
+    routeCoordinates,
+    followUser,
     onSelectCorridor,
     pickingLocation,
     onPickLocation,
@@ -570,7 +596,26 @@ export default function KampalaMap({
 
       map.addSource('jamfree-route', {
         type: 'geojson',
-        data: buildRouteGeoJson(routeOriginRef.current, destinationRef.current),
+        data: buildRouteGeoJson(
+          routeOriginRef.current,
+          destinationRef.current,
+          routeCoordinatesRef.current
+        ),
+      });
+
+      map.addLayer({
+        id: 'jamfree-route-casing',
+        type: 'line',
+        source: 'jamfree-route',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#090b0e',
+          'line-width': 8,
+          'line-opacity': 0.75,
+        },
       });
 
       map.addLayer({
@@ -583,9 +628,8 @@ export default function KampalaMap({
         },
         paint: {
           'line-color': '#38bdf8',
-          'line-width': 3.5,
-          'line-dasharray': [2, 2],
-          'line-opacity': 0.9,
+          'line-width': 4.5,
+          'line-opacity': 0.96,
         },
       });
 
@@ -807,7 +851,9 @@ export default function KampalaMap({
     const destSrc = map.getSource('jamfree-destination') as
       | maplibregl.GeoJSONSource
       | undefined;
-    routeSrc?.setData(buildRouteGeoJson(routeOrigin, destination));
+    routeSrc?.setData(
+      buildRouteGeoJson(routeOrigin, destination, routeCoordinates)
+    );
     destSrc?.setData(buildDestinationGeoJson(destination));
 
     if (!destination) {
@@ -817,23 +863,45 @@ export default function KampalaMap({
 
     if (lastFlownDestIdRef.current !== destination.id) {
       lastFlownDestIdRef.current = destination.id;
-      shouldCenterOnUserRef.current = false;
-      if (routeOrigin) {
-        const bounds = new maplibregl.LngLatBounds(
-          [routeOrigin.lng, routeOrigin.lat],
-          [destination.lng, destination.lat]
-        );
-        bounds.extend([destination.lng, destination.lat]);
-        map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
-      } else {
+      if (followUserRef.current && userLocationRef.current) {
+        shouldCenterOnUserRef.current = true;
         map.flyTo({
-          center: [destination.lng, destination.lat],
-          zoom: 14.5,
+          center: [userLocationRef.current.lng, userLocationRef.current.lat],
+          zoom: 15.8,
           duration: 550,
         });
+      } else {
+        shouldCenterOnUserRef.current = false;
+        if (routeOrigin) {
+          const bounds = new maplibregl.LngLatBounds(
+            [routeOrigin.lng, routeOrigin.lat],
+            [destination.lng, destination.lat]
+          );
+          bounds.extend([destination.lng, destination.lat]);
+          map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
+        } else {
+          map.flyTo({
+            center: [destination.lng, destination.lat],
+            zoom: 14.5,
+            duration: 550,
+          });
+        }
       }
     }
-  }, [destination, routeOrigin]);
+  }, [destination, routeOrigin, routeCoordinates]);
+
+  // Follow user in Driver Mode when followUser is enabled or location updates
+  useEffect(() => {
+    if (!followUser) return;
+    shouldCenterOnUserRef.current = true;
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current || !userLocation) return;
+    map.easeTo({
+      center: [userLocation.lng, userLocation.lat],
+      zoom: Math.max(map.getZoom(), 15.6),
+      duration: 450,
+    });
+  }, [followUser, userLocation]);
 
   // Resize map smoothly on layout or fullscreen changes
   useEffect(() => {
