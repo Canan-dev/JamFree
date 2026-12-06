@@ -63,11 +63,21 @@ function buildPlacesGeoJson(
   };
 }
 
+interface MapDestination {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+}
+
 interface KampalaMapProps {
   corridors: Corridor[];
   selectedCorridorId: string | null;
   userLocation: UserCoordinates | null;
   locating: boolean;
+  locationError?: string | null;
+  destination?: MapDestination | null;
+  routeOrigin?: { lat: number; lng: number } | null;
   onSelectCorridor: (corridor: Corridor) => void;
   onRequestLocation: () => void;
   onPickLocation?: (lat: number, lng: number) => void;
@@ -121,11 +131,60 @@ function buildUserGeoJson(
   };
 }
 
+function buildRouteGeoJson(
+  origin: { lat: number; lng: number } | null | undefined,
+  destination: MapDestination | null | undefined
+): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+  if (!origin || !destination) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [origin.lng, origin.lat],
+            [destination.lng, destination.lat],
+          ],
+        },
+      },
+    ],
+  };
+}
+
+function buildDestinationGeoJson(
+  destination: MapDestination | null | undefined
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  if (!destination) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { name: destination.name },
+        geometry: {
+          type: 'Point',
+          coordinates: [destination.lng, destination.lat],
+        },
+      },
+    ],
+  };
+}
+
 export default function KampalaMap({
   corridors,
   selectedCorridorId,
   userLocation,
   locating,
+  locationError = null,
+  destination = null,
+  routeOrigin = null,
   onSelectCorridor,
   onRequestLocation,
   onPickLocation,
@@ -152,6 +211,7 @@ export default function KampalaMap({
     color: string;
   } | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
+  const [showLocError, setShowLocError] = useState(false);
   const lastPoiKeyRef = useRef<string | null>(null);
 
   const lastFlownCorridorIdRef = useRef<string | null>(null);
@@ -159,16 +219,37 @@ export default function KampalaMap({
   const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   const corridorsRef = useRef(corridors);
+  const selectedCorridorIdRef = useRef(selectedCorridorId);
+  const userLocationRef = useRef(userLocation);
+  const nearbyPlacesRef = useRef(nearbyPlaces);
+  const destinationRef = useRef(destination);
+  const routeOriginRef = useRef(routeOrigin);
+  const lastFlownDestIdRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectCorridor);
   const pickingLocationRef = useRef(pickingLocation);
   const onPickLocationRef = useRef(onPickLocation);
 
   useEffect(() => {
     corridorsRef.current = corridors;
+    selectedCorridorIdRef.current = selectedCorridorId;
+    userLocationRef.current = userLocation;
+    nearbyPlacesRef.current = nearbyPlaces;
+    destinationRef.current = destination;
+    routeOriginRef.current = routeOrigin;
     onSelectRef.current = onSelectCorridor;
     pickingLocationRef.current = pickingLocation;
     onPickLocationRef.current = onPickLocation;
-  }, [corridors, onSelectCorridor, pickingLocation, onPickLocation]);
+  }, [
+    corridors,
+    selectedCorridorId,
+    userLocation,
+    nearbyPlaces,
+    destination,
+    routeOrigin,
+    onSelectCorridor,
+    pickingLocation,
+    onPickLocation,
+  ]);
 
   const selectedCorridor = useMemo(
     () => corridors.find((c) => c.id === selectedCorridorId) ?? null,
@@ -355,7 +436,10 @@ export default function KampalaMap({
 
       map.addSource('jamfree-corridors', {
         type: 'geojson',
-        data: buildCorridorsGeoJson(corridorsRef.current, null),
+        data: buildCorridorsGeoJson(
+          corridorsRef.current,
+          selectedCorridorIdRef.current
+        ),
       });
 
       // Dark casing beneath traffic lines so they stand out cleanly on any street
@@ -407,7 +491,7 @@ export default function KampalaMap({
 
       map.addSource('jamfree-places', {
         type: 'geojson',
-        data: buildPlacesGeoJson([]),
+        data: buildPlacesGeoJson(nearbyPlacesRef.current),
       });
 
       map.addLayer({
@@ -481,7 +565,75 @@ export default function KampalaMap({
 
       map.addSource('jamfree-user', {
         type: 'geojson',
-        data: buildUserGeoJson(null),
+        data: buildUserGeoJson(userLocationRef.current),
+      });
+
+      map.addSource('jamfree-route', {
+        type: 'geojson',
+        data: buildRouteGeoJson(routeOriginRef.current, destinationRef.current),
+      });
+
+      map.addLayer({
+        id: 'jamfree-route-line',
+        type: 'line',
+        source: 'jamfree-route',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#38bdf8',
+          'line-width': 3.5,
+          'line-dasharray': [2, 2],
+          'line-opacity': 0.9,
+        },
+      });
+
+      map.addSource('jamfree-destination', {
+        type: 'geojson',
+        data: buildDestinationGeoJson(destinationRef.current),
+      });
+
+      map.addLayer({
+        id: 'jamfree-destination-halo',
+        type: 'circle',
+        source: 'jamfree-destination',
+        paint: {
+          'circle-radius': 15,
+          'circle-color': '#f43f5e',
+          'circle-opacity': 0.25,
+        },
+      });
+
+      map.addLayer({
+        id: 'jamfree-destination-pin',
+        type: 'circle',
+        source: 'jamfree-destination',
+        paint: {
+          'circle-radius': 7.5,
+          'circle-color': '#f43f5e',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+
+      map.addLayer({
+        id: 'jamfree-destination-label',
+        type: 'symbol',
+        source: 'jamfree-destination',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 12,
+          'text-font': ['Noto Sans Bold'],
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+          'text-allow-overlap': true,
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': 'rgba(9, 11, 14, 0.95)',
+          'text-halo-width': 1.5,
+        },
       });
 
       map.addLayer({
@@ -531,6 +683,18 @@ export default function KampalaMap({
           onSelectRef.current(found);
         }
       });
+
+      // If userLocation already arrived before style.load, center on it right away
+      const initialLoc = userLocationRef.current;
+      if (initialLoc && shouldCenterOnUserRef.current) {
+        shouldCenterOnUserRef.current = false;
+        locateRequestedAtRef.current = 0;
+        map.flyTo({
+          center: [initialLoc.lng, initialLoc.lat],
+          zoom: 15.2,
+          duration: 500,
+        });
+      }
     });
 
     mapRef.current = map;
@@ -633,6 +797,44 @@ export default function KampalaMap({
     src?.setData(buildUserGeoJson(userLocation));
   }, [userLocation]);
 
+  // Update destination pin and route line
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    const routeSrc = map.getSource('jamfree-route') as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    const destSrc = map.getSource('jamfree-destination') as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    routeSrc?.setData(buildRouteGeoJson(routeOrigin, destination));
+    destSrc?.setData(buildDestinationGeoJson(destination));
+
+    if (!destination) {
+      lastFlownDestIdRef.current = null;
+      return;
+    }
+
+    if (lastFlownDestIdRef.current !== destination.id) {
+      lastFlownDestIdRef.current = destination.id;
+      shouldCenterOnUserRef.current = false;
+      if (routeOrigin) {
+        const bounds = new maplibregl.LngLatBounds(
+          [routeOrigin.lng, routeOrigin.lat],
+          [destination.lng, destination.lat]
+        );
+        bounds.extend([destination.lng, destination.lat]);
+        map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
+      } else {
+        map.flyTo({
+          center: [destination.lng, destination.lat],
+          zoom: 14.5,
+          duration: 550,
+        });
+      }
+    }
+  }, [destination, routeOrigin]);
+
   // Resize map smoothly on layout or fullscreen changes
   useEffect(() => {
     const map = mapRef.current;
@@ -726,7 +928,10 @@ export default function KampalaMap({
   const handleLocateClick = () => {
     locateRequestedAtRef.current = Date.now();
     shouldCenterOnUserRef.current = true;
-    if (userLocation && mapRef.current) {
+    setShowLocError(true);
+    // Only fly immediately if we already have a real (non-simulated) GPS fix;
+    // otherwise wait for the fresh real GPS fix from onRequestLocation().
+    if (userLocation && !userLocation.isSimulated && mapRef.current) {
       mapRef.current.flyTo({
         center: [userLocation.lng, userLocation.lat],
         zoom: 15.2,
@@ -903,15 +1108,33 @@ export default function KampalaMap({
         type="button"
         onClick={handleLocateClick}
         aria-label="Use my location for traffic"
-        title="Tell me traffic near my location"
+        title="Center on my real GPS location"
         className={`!absolute bottom-3 right-2.5 z-[400] flex h-10 w-10 items-center justify-center ${
-          userLocation ? '!border-[#22c55e]/60 !text-[#4ade80]' : ''
+          userLocation && !userLocation.isSimulated
+            ? '!border-[#22c55e]/60 !text-[#4ade80]'
+            : locationError
+              ? '!border-amber-400/60 !text-amber-300'
+              : ''
         }`}
       >
         <LocateFixed
           className={`relative z-10 h-4 w-4 ${locating ? 'animate-spin text-[#4ade80]' : ''}`}
         />
       </LiquidGlassPillButton>
+
+      {showLocError && locationError && !locating && (
+        <div className="liquid-glass-modal !absolute bottom-14 right-2.5 z-[410] flex max-w-[260px] items-start gap-2 px-3 py-2 text-[11px] text-amber-200">
+          <span className="leading-snug">{locationError}</span>
+          <button
+            type="button"
+            onClick={() => setShowLocError(false)}
+            aria-label="Dismiss location message"
+            className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Floating Building / Place Info Card when a building/POI is clicked */}
       {activePlace && !activeCardCorridor && (

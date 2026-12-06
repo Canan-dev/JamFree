@@ -4,10 +4,12 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import { formatDistance, LocationTrafficSummary } from '@/lib/location-traffic';
+import { DestinationRouteAnalysis, formatEtaDuration } from '@/lib/route-planner';
 import { Corridor } from '@/types/traffic';
 
 export type VoiceSpeed = 'slow' | 'normal' | 'fast';
@@ -20,8 +22,43 @@ const SPEED_RATE: Record<VoiceSpeed, number> = {
 
 export function buildDriverBriefing(
   corridors: Corridor[],
-  locationSummary?: LocationTrafficSummary | null
+  locationSummary?: LocationTrafficSummary | null,
+  routeAnalysis?: DestinationRouteAnalysis | null
 ): string {
+  if (routeAnalysis) {
+    if (routeAnalysis.arrived) {
+      return `You have reached your destination, ${routeAnalysis.destination.name}. You have arrived!`;
+    }
+
+    const parts: string[] = [
+      `Driving to ${routeAnalysis.destination.name}.`,
+      `You have reached ${routeAnalysis.currentReachedName}.`,
+      `${formatEtaDuration(routeAnalysis.etaMinutes)} left, ${routeAnalysis.roadDistanceKm.toFixed(
+        1
+      )} kilometers remaining.`,
+    ];
+
+    if (routeAnalysis.hasJam) {
+      const jamLabel =
+        routeAnalysis.overallStatus === 'jammed' ? 'Heavy jam' : 'Slow traffic';
+      parts.push(
+        `${jamLabel} ahead near ${routeAnalysis.destinationCorridor.corridor.name}.`
+      );
+      if (routeAnalysis.alternativeRoads.length > 0) {
+        const best = routeAnalysis.alternativeRoads[0];
+        parts.push(
+          `Suggested ${
+            best.jamLevel === 'clear' ? 'jam-free' : 'lower-jam'
+          } road: ${best.corridor.name}, about ${formatEtaDuration(best.etaMinutes)}.`
+        );
+      }
+    } else {
+      parts.push('The road ahead is clear.');
+    }
+
+    return parts.join(' ');
+  }
+
   // When user location is active, ONLY brief about roads near where they actually are
   if (locationSummary) {
     const { nearest, nearbyCorridors, nearbyIssues, freeRoads, outsideKampala } =
@@ -114,13 +151,19 @@ function getSortedEnglishVoices(): SpeechSynthesisVoice[] {
 
 export function useDriverAudio(
   corridors: Corridor[],
-  locationSummary?: LocationTrafficSummary | null
+  locationSummary?: LocationTrafficSummary | null,
+  routeAnalysis?: DestinationRouteAnalysis | null
 ) {
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
   const [speed, setSpeed] = useState<VoiceSpeed>('normal');
+
+  const lastSpokenAtRef = useRef<number>(0);
+  const lastReachedIdRef = useRef<string | null>(null);
+  const lastEtaMinutesRef = useRef<number | null>(null);
+  const arrivedAnnouncedDestIdRef = useRef<string | null>(null);
 
   const supported = useSyncExternalStore(
     emptySubscribe,
@@ -149,8 +192,8 @@ export function useDriverAudio(
   }, [supported]);
 
   const briefingText = useMemo(
-    () => buildDriverBriefing(corridors, locationSummary),
-    [corridors, locationSummary]
+    () => buildDriverBriefing(corridors, locationSummary, routeAnalysis),
+    [corridors, locationSummary, routeAnalysis]
   );
 
   const stop = useCallback(() => {
@@ -173,6 +216,7 @@ export function useDriverAudio(
       utterance.onstart = () => setSpeaking(true);
       utterance.onend = () => setSpeaking(false);
       utterance.onerror = () => setSpeaking(false);
+      lastSpokenAtRef.current = Date.now();
       window.speechSynthesis.speak(utterance);
     },
     [selectedVoiceURI, speed, supported, voices]
@@ -198,6 +242,11 @@ export function useDriverAudio(
     [speakText]
   );
 
+  const enable = useCallback(() => {
+    if (!supported) return;
+    setEnabled(true);
+  }, [supported]);
+
   const toggle = useCallback(() => {
     if (!supported) return;
     setEnabled((prev) => {
@@ -217,7 +266,52 @@ export function useDriverAudio(
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [enabled, speakBriefing]);
+    // Only auto-speak initial briefing when Driver Mode is toggled on
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
+
+  // Live Driver Mode progress & arrival announcements during an active trip
+  useEffect(() => {
+    if (!enabled || !routeAnalysis) return;
+
+    const destId = routeAnalysis.destination.id;
+    const currentId = routeAnalysis.currentCorridor.corridor.id;
+
+    // 1. Announce arrival once when user reaches destination
+    if (routeAnalysis.arrived) {
+      if (arrivedAnnouncedDestIdRef.current !== destId) {
+        arrivedAnnouncedDestIdRef.current = destId;
+        speakText(
+          `You have reached your destination, ${routeAnalysis.destination.name}. You have arrived!`
+        );
+      }
+      return;
+    }
+
+    // Reset arrival flag if user starts a new trip or moves away
+    if (arrivedAnnouncedDestIdRef.current === destId) {
+      arrivedAnnouncedDestIdRef.current = null;
+    }
+
+    const now = Date.now();
+    const corridorChanged =
+      lastReachedIdRef.current !== null && lastReachedIdRef.current !== currentId;
+    const etaChangedSignificantly =
+      lastEtaMinutesRef.current !== null &&
+      Math.abs(lastEtaMinutesRef.current - routeAnalysis.etaMinutes) >= 3;
+    const enoughTimePassed = now - lastSpokenAtRef.current >= 45_000;
+
+    if ((corridorChanged || etaChangedSignificantly) && enoughTimePassed) {
+      speakText(
+        `Update: You have reached ${routeAnalysis.currentReachedName}. ${formatEtaDuration(
+          routeAnalysis.etaMinutes
+        )} left to ${routeAnalysis.destination.name}.`
+      );
+    }
+
+    lastReachedIdRef.current = currentId;
+    lastEtaMinutesRef.current = routeAnalysis.etaMinutes;
+  }, [enabled, routeAnalysis, speakText]);
 
   useEffect(() => {
     return () => {
@@ -235,6 +329,7 @@ export function useDriverAudio(
     selectedVoiceURI,
     speed,
     briefingText,
+    enable,
     toggle,
     selectVoice,
     changeSpeed,

@@ -21,6 +21,7 @@ import {
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CorridorCard } from '@/components/CorridorCard';
+import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
@@ -30,6 +31,11 @@ import {
   distanceToCorridorKm,
   formatDistance,
 } from '@/lib/location-traffic';
+import {
+  analyzeDestinationRoute,
+  DestinationPlace,
+  formatEtaDuration,
+} from '@/lib/route-planner';
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { LiquidGlassSegmentedBar } from '@/components/LiquidGlassSegmentedBar';
 import { CAUSE_META, formatRelativeTime, STATUS_META } from '@/lib/status-styles';
@@ -61,6 +67,7 @@ export function JamFreeApp() {
   const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [pickingLocation, setPickingLocation] = useState(false);
+  const [destination, setDestination] = useState<DestinationPlace | null>(null);
   const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
 
   useEffect(() => {
@@ -73,10 +80,10 @@ export function JamFreeApp() {
 
   const location = useUserLocation();
 
-  // Auto-locate user as soon as JamFree opens
+  // Auto-locate user with real GPS as soon as JamFree opens
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      location.requestLocation(true);
+      location.requestLocation(true, true);
     }, 0);
     return () => window.clearTimeout(timer);
     // Run once on mount
@@ -153,7 +160,12 @@ export function JamFreeApp() {
     return analyzeLocationTraffic(location.coords, corridors);
   }, [location.coords, corridors]);
 
-  const driverAudio = useDriverAudio(corridors, locationSummary);
+  const routeAnalysis = useMemo(() => {
+    if (!destination) return null;
+    return analyzeDestinationRoute(location.coords, destination, corridors);
+  }, [location.coords, destination, corridors]);
+
+  const driverAudio = useDriverAudio(corridors, locationSummary, routeAnalysis);
 
   const corridorMap = useMemo(
     () => new Map(corridors.map((c) => [c.id, c])),
@@ -801,6 +813,57 @@ export function JamFreeApp() {
 
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {driverAudio.enabled && routeAnalysis && (
+          <div
+            className={`z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs md:px-5 ${
+              routeAnalysis.arrived
+                ? 'border-[#22c55e]/40 bg-[#16a34a]/25 text-[#bbf7d0]'
+                : 'border-white/10 bg-[#11151c] text-white'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  routeAnalysis.arrived ? 'bg-[#4ade80]' : 'animate-pulse bg-[#38bdf8]'
+                }`}
+              />
+              {routeAnalysis.arrived ? (
+                <p className="truncate font-semibold">
+                  Arrived at {routeAnalysis.destination.name}!
+                </p>
+              ) : (
+                <p className="truncate">
+                  <span className="font-semibold text-[#4ade80]">
+                    {formatEtaDuration(routeAnalysis.etaMinutes)} left
+                  </span>{' '}
+                  • Reached{' '}
+                  <span className="font-medium">
+                    {routeAnalysis.currentReachedName}
+                  </span>{' '}
+                  → {routeAnalysis.destination.name}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={driverAudio.speakBriefing}
+                className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20"
+              >
+                Speak
+              </button>
+              {routeAnalysis.arrived && (
+                <button
+                  type="button"
+                  onClick={() => setDestination(null)}
+                  className="rounded-lg bg-[#22c55e] px-2 py-1 text-[10px] font-semibold text-[#090b0e] hover:bg-[#16a34a]"
+                >
+                  End Trip
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {activeTab === 'map' && (
           <>
             {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below */}
@@ -812,8 +875,11 @@ export function JamFreeApp() {
                     selectedCorridorId={selectedId}
                     userLocation={location.coords}
                     locating={location.state === 'locating'}
+                    locationError={location.errorMessage}
+                    destination={destination}
+                    routeOrigin={routeAnalysis?.origin ?? null}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
-                    onRequestLocation={() => location.requestLocation(true)}
+                    onRequestLocation={() => location.requestLocation(true, true)}
                     pickingLocation={pickingLocation}
                     onPickLocation={(lat, lng) => {
                       location.setManualLocation(lat, lng, 'My Pinned Spot');
@@ -831,6 +897,18 @@ export function JamFreeApp() {
               </div>
 
               <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+                <DestinationPlanner
+                  destination={destination}
+                  analysis={routeAnalysis}
+                  driverModeEnabled={driverAudio.enabled}
+                  driverAudioSupported={driverAudio.supported}
+                  onSelectDestination={(place) => setDestination(place)}
+                  onClearDestination={() => setDestination(null)}
+                  onFocusCorridor={handleFocusCorridor}
+                  onStartDriverMode={driverAudio.enable}
+                  onSpeakRouteUpdate={driverAudio.speakBriefing}
+                  compact
+                />
                 {renderLocationTrafficCard(true)}
                 <RoadsOverview corridors={corridors} compact />
                 {renderFilterAndList(true)}
@@ -846,8 +924,11 @@ export function JamFreeApp() {
                     selectedCorridorId={selectedId}
                     userLocation={location.coords}
                     locating={location.state === 'locating'}
+                    locationError={location.errorMessage}
+                    destination={destination}
+                    routeOrigin={routeAnalysis?.origin ?? null}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
-                    onRequestLocation={() => location.requestLocation(true)}
+                    onRequestLocation={() => location.requestLocation(true, true)}
                     pickingLocation={pickingLocation}
                     onPickLocation={(lat, lng) => {
                       location.setManualLocation(lat, lng, 'My Pinned Spot');
@@ -864,10 +945,21 @@ export function JamFreeApp() {
               </div>
 
               <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
-                {/* Left Column: Roads Overview + Location Traffic */}
+                {/* Left Column: Destination Planner + Location Traffic + Roads Overview */}
                 <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-                  <RoadsOverview corridors={corridors} />
+                  <DestinationPlanner
+                    destination={destination}
+                    analysis={routeAnalysis}
+                    driverModeEnabled={driverAudio.enabled}
+                    driverAudioSupported={driverAudio.supported}
+                    onSelectDestination={(place) => setDestination(place)}
+                    onClearDestination={() => setDestination(null)}
+                    onFocusCorridor={handleFocusCorridor}
+                    onStartDriverMode={driverAudio.enable}
+                    onSpeakRouteUpdate={driverAudio.speakBriefing}
+                  />
                   {renderLocationTrafficCard(false)}
+                  <RoadsOverview corridors={corridors} />
                 </div>
 
                 {/* Middle Column: Filter Tabs + Road List */}

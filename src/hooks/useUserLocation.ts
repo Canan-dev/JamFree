@@ -27,6 +27,11 @@ export function useUserLocation() {
   const [liveTracking, setLiveTracking] = useState(false);
   const watchIdRef = useRef<number | null>(null);
   const bestFixRef = useRef<{ accuracy: number; timestamp: number } | null>(null);
+  const coordsRef = useRef<UserCoordinates | null>(null);
+
+  useEffect(() => {
+    coordsRef.current = coords;
+  }, [coords]);
 
   const stopWatch = useCallback(() => {
     if (
@@ -75,18 +80,38 @@ export function useUserLocation() {
       setErrorMessage(
         'Location permission was blocked. Enable GPS in your browser or pick a Kampala spot in Settings.'
       );
-    } else if (err.code === err.POSITION_UNAVAILABLE) {
+      return;
+    }
+
+    // If we already have a real live GPS fix, don't overwrite active state on transient watch timeouts
+    if (coordsRef.current && !coordsRef.current.isSimulated) {
+      setState('active');
+      return;
+    }
+
+    if (err.code === err.POSITION_UNAVAILABLE) {
       setState('unavailable');
-      setErrorMessage('GPS signal unavailable right now.');
+      setErrorMessage('GPS signal unavailable right now. Tap locate to retry.');
     } else {
       setState('error');
-      setErrorMessage('Location request timed out. Try again.');
+      setErrorMessage('Location request timed out. Tap locate to try again.');
     }
   }, []);
 
   const requestLocation = useCallback(
     (enableWatch = true, ignoreSavedPin = false) => {
-      // If user previously pinned their exact spot on the map, honor it on reload
+      if (ignoreSavedPin) {
+        bestFixRef.current = null;
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.removeItem(PINNED_LOCATION_KEY);
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      // If user previously pinned their exact spot on the map, honor it on initial load
       if (!ignoreSavedPin && typeof window !== 'undefined') {
         try {
           const saved = window.localStorage.getItem(PINNED_LOCATION_KEY);
@@ -125,17 +150,31 @@ export function useUserLocation() {
       setState('locating');
       setErrorMessage(null);
 
-      // Request fresh high-accuracy GPS position (maximumAge: 0 avoids stale cached positions)
+      // Request fresh high-accuracy GPS position; fall back to network/Wi-Fi accuracy if GPS times out
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         (err) => {
-          if (!enableWatch && err.code === err.PERMISSION_DENIED) {
+          if (err.code === err.PERMISSION_DENIED) {
             handleError(err);
+            return;
           }
+          navigator.geolocation.getCurrentPosition(
+            handleSuccess,
+            (fallbackErr) => {
+              if (!enableWatch || !coordsRef.current) {
+                handleError(fallbackErr);
+              }
+            },
+            {
+              enableHighAccuracy: false,
+              timeout: 10_000,
+              maximumAge: 30_000,
+            }
+          );
         },
         {
           enableHighAccuracy: true,
-          timeout: 10_000,
+          timeout: 8_000,
           maximumAge: 0,
         }
       );
@@ -148,8 +187,8 @@ export function useUserLocation() {
           handleError,
           {
             enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 12_000,
+            maximumAge: 5_000,
+            timeout: 15_000,
           }
         );
       }
