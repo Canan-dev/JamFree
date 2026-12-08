@@ -11,25 +11,23 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen({ dataReady }: SplashScreenProps) {
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(true);
   const [minElapsed, setMinElapsed] = useState(false);
 
   useEffect(() => {
-    const raf = window.requestAnimationFrame(() => {
-      try {
-        if (!sessionStorage.getItem(SPLASH_KEY)) {
-          setVisible(true);
-        }
-      } catch {
-        // sessionStorage unavailable; skip splash
+    try {
+      if (sessionStorage.getItem(SPLASH_KEY)) {
+        const raf = window.requestAnimationFrame(() => setVisible(false));
+        return () => window.cancelAnimationFrame(raf);
       }
-    });
-    return () => window.cancelAnimationFrame(raf);
+    } catch {
+      // sessionStorage unavailable; keep splash for minimum duration
+    }
   }, []);
 
   useEffect(() => {
     if (!visible) return;
-    const minTimer = window.setTimeout(() => setMinElapsed(true), 450);
+    const minTimer = window.setTimeout(() => setMinElapsed(true), 2200);
     const maxTimer = window.setTimeout(() => {
       try {
         sessionStorage.setItem(SPLASH_KEY, '1');
@@ -37,7 +35,7 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
         // ignore
       }
       setVisible(false);
-    }, 1200);
+    }, 3500);
 
     return () => {
       window.clearTimeout(minTimer);
