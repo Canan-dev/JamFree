@@ -442,17 +442,17 @@ export default function KampalaMap({
           type: 'raster',
           source: 'jamfree-satellite',
           paint: {
-            'raster-saturation': 0.28,
-            'raster-contrast': 0.14,
-            'raster-brightness-min': 0.02,
+            'raster-saturation': 0.35,
+            'raster-contrast': 0.18,
+            'raster-brightness-min': 0.03,
             'raster-resampling': 'linear',
             'raster-opacity': [
               'interpolate',
               ['linear'],
               ['zoom'],
-              14.6,
+              13.8,
               0,
-              15.4,
+              14.6,
               1,
             ],
           },
@@ -531,12 +531,12 @@ export default function KampalaMap({
             ['linear'],
             ['zoom'],
             13,
-            4.5,
+            5.5,
             17,
-            7,
+            9.5,
           ],
           'circle-color': ['get', 'color'],
-          'circle-stroke-width': 2,
+          'circle-stroke-width': 2.5,
           'circle-stroke-color': '#ffffff',
         },
       });
@@ -788,7 +788,7 @@ export default function KampalaMap({
     if (!map) return;
 
     const onMoveEnd = () => {
-      if (map.getZoom() >= 14.2) {
+      if (map.getZoom() >= 13.5) {
         const center = map.getCenter();
         void fetchPlaces(center.lat, center.lng);
       }
@@ -825,9 +825,9 @@ export default function KampalaMap({
         'interpolate',
         ['linear'],
         ['zoom'],
-        14.6,
+        13.8,
         0,
-        15.4,
+        14.6,
         1,
       ]);
     }

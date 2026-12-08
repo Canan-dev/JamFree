@@ -22,7 +22,7 @@ const securityHeaders = [
       "img-src 'self' data: blob: https:",
       "font-src 'self' data: https:",
       "worker-src 'self' blob:",
-      "connect-src 'self' https://tiles.openfreemap.org https://*.openfreemap.org",
+      "connect-src 'self' https://tiles.openfreemap.org https://*.openfreemap.org https://mt0.google.com https://mt1.google.com https://mt2.google.com https://mt3.google.com https://*.google.com https://server.arcgisonline.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
