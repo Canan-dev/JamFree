@@ -57,7 +57,10 @@ const searchCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 300_000;
 
 export async function GET(req: NextRequest) {
-  const q = (req.nextUrl.searchParams.get('q') ?? '').trim();
+  const q = (req.nextUrl.searchParams.get('q') ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, 100);
 
   if (!q) {
     return NextResponse.json({ places: KAMPALA_POPULAR_PLACES.slice(0, 8) });
@@ -135,6 +138,10 @@ export async function GET(req: NextRequest) {
   }
 
   const finalResults = merged.slice(0, 8);
+  if (searchCache.size >= 300) {
+    const oldestKey = searchCache.keys().next().value;
+    if (oldestKey) searchCache.delete(oldestKey);
+  }
   searchCache.set(normalized, {
     expiresAt: Date.now() + CACHE_TTL_MS,
     results: finalResults,

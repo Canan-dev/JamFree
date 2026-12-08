@@ -767,7 +767,9 @@ export default function KampalaMap({
       if (lastPoiKeyRef.current === key) return;
       lastPoiKeyRef.current = key;
       try {
-        const res = await fetch(`/api/nearby-places?lat=${lat}&lng=${lng}`);
+        const res = await fetch(`/api/nearby-places?lat=${lat}&lng=${lng}`, {
+          signal: AbortSignal.timeout(7000),
+        });
         if (!res.ok) return;
         const data = (await res.json()) as { places?: NearbyPlace[] };
         if (Array.isArray(data.places)) {

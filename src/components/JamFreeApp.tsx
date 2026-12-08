@@ -114,13 +114,19 @@ export function JamFreeApp() {
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
       try {
-        const res = await fetch('/api/corridors', { cache: 'no-store' });
+        const res = await fetch('/api/corridors', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+        });
         if (!res.ok) return;
-        const data = (await res.json()) as { corridors: Corridor[] };
+        const data = (await res.json()) as { corridors?: Corridor[] };
+        if (!Array.isArray(data.corridors)) return;
         const now = Date.now();
         setCorridors(data.corridors);
         setLastUpdatedTime(now);
         setLastUpdatedLabel('Updated just now');
+      } catch {
+        // Keep existing corridors if offline or slow network
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -133,13 +139,18 @@ export function JamFreeApp() {
     let active = true;
     const loadInitial = async () => {
       try {
-        const res = await fetch('/api/corridors', { cache: 'no-store' });
+        const res = await fetch('/api/corridors', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+        });
         if (!res.ok || !active) return;
-        const data = (await res.json()) as { corridors: Corridor[] };
-        if (!active) return;
+        const data = (await res.json()) as { corridors?: Corridor[] };
+        if (!active || !Array.isArray(data.corridors)) return;
         setCorridors(data.corridors);
         setLastUpdatedTime(Date.now());
         setLastUpdatedLabel('Updated just now');
+      } catch {
+        // Keep initial state gracefully when offline
       } finally {
         if (active) setLoading(false);
       }
@@ -200,7 +211,8 @@ export function JamFreeApp() {
     const loadRoute = async () => {
       try {
         const res = await fetch(
-          `/api/route?fromLat=${originLat}&fromLng=${originLng}&toLat=${destLat}&toLng=${destLng}`
+          `/api/route?fromLat=${originLat}&fromLng=${originLng}&toLat=${destLat}&toLng=${destLng}`,
+          { signal: AbortSignal.timeout(8000) }
         );
         if (!res.ok || !active) return;
         const data = (await res.json()) as {

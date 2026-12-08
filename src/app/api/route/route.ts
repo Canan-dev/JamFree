@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isValidLatitude, isValidLongitude } from '@/lib/security';
 
 interface OsrmRouteResponse {
   code?: string;
@@ -29,10 +30,10 @@ export async function GET(req: NextRequest) {
   const toLng = Number.parseFloat(req.nextUrl.searchParams.get('toLng') ?? '');
 
   if (
-    !Number.isFinite(fromLat) ||
-    !Number.isFinite(fromLng) ||
-    !Number.isFinite(toLat) ||
-    !Number.isFinite(toLng)
+    !isValidLatitude(fromLat) ||
+    !isValidLongitude(fromLng) ||
+    !isValidLatitude(toLat) ||
+    !isValidLongitude(toLng)
   ) {
     return NextResponse.json({ error: 'Invalid coordinates' }, { status: 400 });
   }
@@ -69,6 +70,10 @@ export async function GET(req: NextRequest) {
       if (route && Array.isArray(coords) && coords.length >= 2) {
         const distanceKm = route.distance / 1000;
         const durationMinutes = Math.max(1, Math.round(route.duration / 60));
+        if (routeCache.size >= 300) {
+          const oldestKey = routeCache.keys().next().value;
+          if (oldestKey) routeCache.delete(oldestKey);
+        }
         routeCache.set(cacheKey, {
           expiresAt: Date.now() + CACHE_TTL_MS,
           coordinates: coords,

@@ -87,11 +87,14 @@ export function DestinationPlanner({
   useEffect(() => {
     if (!openDropdown) return;
     const trimmed = searchText.trim();
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setSearching(true);
+      const timeoutId = window.setTimeout(() => controller.abort(), 6000);
       try {
         const res = await fetch(
-          `/api/places-search?q=${encodeURIComponent(trimmed)}`
+          `/api/places-search?q=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
         );
         if (!res.ok) return;
         const data = (await res.json()) as { places?: PlaceSuggestion[] };
@@ -99,13 +102,19 @@ export function DestinationPlanner({
           setSuggestions(data.places);
         }
       } catch {
-        // ignore search errors
+        // ignore search errors / aborts on slow network
       } finally {
-        setSearching(false);
+        window.clearTimeout(timeoutId);
+        if (!controller.signal.aborted) {
+          setSearching(false);
+        }
       }
     }, trimmed ? 220 : 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchText, openDropdown]);
 
   const handleChoose = (place: PlaceSuggestion) => {

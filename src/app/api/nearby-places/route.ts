@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isValidLatitude, isValidLongitude } from '@/lib/security';
 
 export interface NearbyPlace {
   id: string;
@@ -104,7 +105,7 @@ export async function GET(req: NextRequest) {
   const lat = latParam ? Number.parseFloat(latParam) : NaN;
   const lng = lngParam ? Number.parseFloat(lngParam) : NaN;
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+  if (!isValidLatitude(lat) || !isValidLongitude(lng)) {
     return NextResponse.json({ places: [] }, { status: 400 });
   }
 
@@ -176,6 +177,10 @@ export async function GET(req: NextRequest) {
       if (places.length >= 65) break;
     }
 
+    if (cache.size >= 300) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey) cache.delete(oldestKey);
+    }
     cache.set(cacheKey, {
       expiresAt: Date.now() + CACHE_TTL_MS,
       places,

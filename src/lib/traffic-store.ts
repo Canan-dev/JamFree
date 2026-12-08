@@ -67,8 +67,12 @@ async function readStore(): Promise<Corridor[]> {
 }
 
 async function writeStore(corridors: Corridor[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(corridors, null, 2), 'utf8');
+  try {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(DATA_FILE, JSON.stringify(corridors, null, 2), 'utf8');
+  } catch {
+    // Read-only filesystem in serverless environments: fail gracefully without crashing
+  }
 }
 
 /**
