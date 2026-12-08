@@ -8,6 +8,7 @@ import {
   Navigation,
   Route,
   Search,
+  Share2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -18,6 +19,10 @@ import {
   formatEtaDuration,
 } from '@/lib/route-planner';
 import { STATUS_META } from '@/lib/status-styles';
+import {
+  buildRouteWhatsAppMessage,
+  openWhatsAppShare,
+} from '@/lib/whatsapp-share';
 
 interface PlaceSuggestion {
   id: string;
@@ -288,24 +293,41 @@ export function DestinationPlanner({
                           Reached: <strong>{analysis.currentReachedName}</strong>
                         </span>
                       </div>
-                      {driverAudioSupported && (
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={
-                            driverModeEnabled
-                              ? onSpeakRouteUpdate
-                              : onStartDriverMode
+                          onClick={() =>
+                            openWhatsAppShare(
+                              buildRouteWhatsAppMessage(
+                                destination?.name ?? 'Destination',
+                                analysis,
+                              ),
+                            )
                           }
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#22c55e] px-2.5 py-1 text-[10px] font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#25D366]/40 bg-[#25D366]/15 px-2.5 py-1 text-[10px] font-semibold text-[#4ade80] transition hover:bg-[#25D366]/25"
                         >
-                          <Volume2 className="h-3 w-3" />
-                          <span>
-                            {driverModeEnabled
-                              ? 'Speak Progress'
-                              : 'Start Driver Mode'}
-                          </span>
+                          <Share2 className="h-3 w-3" />
+                          <span>Share Route on WhatsApp</span>
                         </button>
-                      )}
+                        {driverAudioSupported && (
+                          <button
+                            type="button"
+                            onClick={
+                              driverModeEnabled
+                                ? onSpeakRouteUpdate
+                                : onStartDriverMode
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#22c55e] px-2.5 py-1 text-[10px] font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
+                          >
+                            <Volume2 className="h-3 w-3" />
+                            <span>
+                              {driverModeEnabled
+                                ? 'Speak Progress'
+                                : 'Start Driver Mode'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

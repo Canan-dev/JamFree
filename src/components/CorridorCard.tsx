@@ -6,6 +6,7 @@ import {
   ChevronRight,
   GitBranch,
   MapPin,
+  Share2,
 } from 'lucide-react';
 import {
   CAUSE_META,
@@ -13,6 +14,10 @@ import {
   formatRelativeTime,
   STATUS_META,
 } from '@/lib/status-styles';
+import {
+  buildCorridorWhatsAppMessage,
+  openWhatsAppShare,
+} from '@/lib/whatsapp-share';
 import { Corridor } from '@/types/traffic';
 
 interface CorridorCardProps {
@@ -80,6 +85,22 @@ export function CorridorCard({
           <span className="hidden text-[11px] text-[#6b7280] sm:inline">
             {formatRelativeTime(corridor.updatedAt)}
           </span>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openWhatsAppShare(
+                buildCorridorWhatsAppMessage(corridor, corridorMap),
+              );
+            }}
+            title="Share alert on WhatsApp"
+            aria-label={`Share ${corridor.name} alert on WhatsApp`}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#25D366]/35 bg-[#25D366]/10 px-2 py-1 text-[10px] font-semibold text-[#4ade80] transition hover:bg-[#25D366]/20"
+          >
+            <Share2 className="h-3 w-3" />
+            <span className="hidden sm:inline">WhatsApp</span>
+          </button>
 
           <ChevronRight className="h-4 w-4 text-[#6b7280] transition group-hover:translate-x-0.5 group-hover:text-[#d1d5db]" />
         </div>
