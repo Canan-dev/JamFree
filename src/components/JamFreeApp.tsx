@@ -276,27 +276,53 @@ export function JamFreeApp() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/user/status', { cache: 'no-store' })
-      .then((res) => (res.ok ? (res.json() as Promise<ProStatusState>) : null))
-      .then((data) => {
-        if (!active || !data) return;
+    let pollTimer: number | null = null;
+
+    const checkStatus = async () => {
+      try {
+        const res = await fetch('/api/user/status', { cache: 'no-store' });
+        if (!res.ok || !active) return false;
+        const data = (await res.json()) as ProStatusState;
+        if (!active) return false;
         setProStatus(data);
         if (data.recoveryCode) {
           setProModalInitialView('upgrade');
           setProModalOpen(true);
         }
-      })
-      .catch(() => {});
-
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('payment') === 'success') {
-        const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, '', cleanUrl);
+        return data.isPro;
+      } catch {
+        return false;
       }
+    };
+
+    const params =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const isPaymentReturn = params?.get('payment') === 'success';
+    if (isPaymentReturn && typeof window !== 'undefined') {
+      window.history.replaceState({}, '', window.location.pathname);
     }
+
+    void checkStatus().then((unlocked) => {
+      if (!active || unlocked || !isPaymentReturn) return;
+      let attempts = 0;
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        void checkStatus().then((nowUnlocked) => {
+          if ((nowUnlocked || attempts >= 8) && pollTimer !== null) {
+            window.clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        });
+      }, 2000);
+    });
+
     return () => {
       active = false;
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+      }
     };
   }, []);
 

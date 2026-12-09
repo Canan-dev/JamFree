@@ -45,15 +45,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let rawBody: string;
-  try {
-    rawBody = await req.text();
-  } catch {
-    return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
-  }
+  const rawBuf = Buffer.from(await req.arrayBuffer());
+  const rawBody = rawBuf.toString('utf8');
 
   const signature = req.headers.get('x-nardopay-signature');
   if (!verifyNardoSignature(rawBody, signature, webhookSecret)) {
+    console.error('NardoPay webhook rejected: Invalid X-NardoPay-Signature');
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
@@ -80,11 +77,15 @@ export async function POST(req: NextRequest) {
 
   const isSuccess =
     ['completed', 'paid', 'succeeded', 'success'].includes(statusVal) ||
-    ['payment.completed', 'payment.succeeded', 'charge.succeeded'].includes(
-      eventVal
-    );
+    [
+      'payment.completed',
+      'payment.succeeded',
+      'charge.succeeded',
+      'checkout.session.completed',
+    ].includes(eventVal);
 
   if (!isSuccess) {
+    console.log('NardoPay webhook ignored non-success event:', eventVal, statusVal);
     return NextResponse.json({ received: true, ignored: true });
   }
 
@@ -96,11 +97,18 @@ export async function POST(req: NextRequest) {
   const orderId =
     typeof metadata.orderId === 'string'
       ? metadata.orderId
-      : typeof dataObj.orderId === 'string'
-        ? dataObj.orderId
-        : '';
+      : typeof metadata.order_id === 'string'
+        ? metadata.order_id
+        : typeof dataObj.client_reference_id === 'string'
+          ? dataObj.client_reference_id
+          : typeof payload.client_reference_id === 'string'
+            ? payload.client_reference_id
+            : typeof dataObj.orderId === 'string'
+              ? dataObj.orderId
+              : '';
 
   if (!orderId) {
+    console.error('NardoPay webhook missing orderId. Payload:', rawBody);
     return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
   }
 
@@ -125,6 +133,7 @@ export async function POST(req: NextRequest) {
 
   const order = await redisGetJson<PendingOrderRecord>(orderRedisKey(orderId));
   if (!order) {
+    console.error('NardoPay webhook order not found in Redis:', orderId);
     return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   }
 
@@ -141,6 +150,9 @@ export async function POST(req: NextRequest) {
         : NaN;
 
   if (!Number.isFinite(paidAmount) || Math.round(paidAmount) < order.amountUgx) {
+    console.error(
+      `NardoPay webhook amount mismatch for ${orderId}: received=${paidAmountRaw}, expected=${order.amountUgx}`
+    );
     return NextResponse.json(
       { error: 'Amount mismatch' },
       { status: 400 }
