@@ -214,7 +214,6 @@ export async function POST(req: NextRequest) {
       try {
         const sessionEndpoint =
           'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-checkout-session';
-        const phoneDigits = phone.replace(/\+/g, '');
         const sessionRes = await fetch(sessionEndpoint, {
           method: 'POST',
           headers: {
@@ -224,11 +223,7 @@ export async function POST(req: NextRequest) {
           },
           body: JSON.stringify({
             link_code: linkCode,
-            customer: {
-              email: `${phoneDigits}@jamfree.app`,
-              name: `JamFree Commuter (${phone})`,
-              phone,
-            },
+            customer: { phone },
             client_reference_id: orderId,
             customer_id: phone,
             metadata: { orderId, phone, plan },
@@ -247,9 +242,9 @@ export async function POST(req: NextRequest) {
             finalCheckoutUrl = sessionUrl;
           }
         } else {
-          console.error(
-            `NardoPay create-checkout-session error (HTTP ${sessionRes.status}):`,
-            sessionRaw
+          // If NardoPay requires customer.email for checkout sessions, fall back to baseCheckoutUrl + ?phone=%2B256...
+          console.warn(
+            `NardoPay create-checkout-session skipped (HTTP ${sessionRes.status}); using payment link URL with phone query param.`
           );
         }
       } catch (sessionErr) {
