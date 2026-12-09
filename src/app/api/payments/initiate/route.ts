@@ -135,6 +135,7 @@ export async function POST(req: NextRequest) {
         amount_mode: 'fixed',
         amount: planConfig.amountUgx,
         description: `JamFree Pro (${planConfig.subtitle}) for ${phone}`,
+        customer_phone: phone,
         redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
         webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
         metadata: {

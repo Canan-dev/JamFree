@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { normalizeUgandanPhone } from '@/lib/phone';
 import {
   redisDel,
   redisGet,
@@ -7,6 +8,8 @@ import {
   redisIncrWithTtl,
   redisSetJson,
 } from '@/lib/redis';
+
+export { normalizeUgandanPhone };
 
 export type ProPlanId = 'daily' | 'weekly' | 'monthly';
 
@@ -78,27 +81,7 @@ function getSessionSecret(): string {
   );
 }
 
-/**
- * Normalizes Ugandan phone numbers to +2567XXXXXXXX / +2563XXXXXXXX format.
- */
-export function normalizeUgandaPhone(raw: string): string | null {
-  const cleaned = raw.replace(/[\s\-().]/g, '');
-  let normalized = cleaned;
-  if (normalized.startsWith('00256')) {
-    normalized = `+256${normalized.slice(5)}`;
-  } else if (normalized.startsWith('256')) {
-    normalized = `+${normalized}`;
-  } else if (normalized.startsWith('0')) {
-    normalized = `+256${normalized.slice(1)}`;
-  } else if (/^[37]\d{8}$/.test(normalized)) {
-    normalized = `+256${normalized}`;
-  }
-
-  if (!/^\+256[37]\d{8}$/.test(normalized)) {
-    return null;
-  }
-  return normalized;
-}
+export const normalizeUgandaPhone = normalizeUgandanPhone;
 
 export function isValidPin(pin: string): boolean {
   return /^\d{4}$/.test(pin.trim());
@@ -265,7 +248,8 @@ export async function getRequestProStatus(req: NextRequest): Promise<{
   phone: string | null;
   user: ProUserRecord | null;
 }> {
-  const phone = getSessionPhone(req);
+  const rawPhone = getSessionPhone(req);
+  const phone = rawPhone ? normalizeUgandanPhone(rawPhone) : null;
   if (!phone) {
     return { isPro: false, phone: null, user: null };
   }

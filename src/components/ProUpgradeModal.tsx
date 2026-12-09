@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { normalizeUgandanPhone } from '@/lib/phone';
 
 export type ProPlanId = 'daily' | 'weekly' | 'monthly';
 
@@ -91,13 +92,18 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    const normalizedPhone = normalizeUgandanPhone(phone);
+    if (!normalizedPhone) {
+      setError('Enter a valid Ugandan phone number (e.g. 0783 769 273).');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/payments/initiate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone,
+          phone: normalizedPhone,
           pin,
           plan: selectedPlan,
         }),
@@ -122,13 +128,18 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    const normalizedPhone = normalizeUgandanPhone(phone);
+    if (!normalizedPhone) {
+      setError('Enter a valid Ugandan phone number (e.g. 0783 769 273).');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/auth/login-or-register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone,
+          phone: normalizedPhone,
           pin,
           mode: 'login',
         }),
@@ -172,13 +183,18 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    const normalizedPhone = normalizeUgandanPhone(phone);
+    if (!normalizedPhone) {
+      setError('Enter a valid Ugandan phone number (e.g. 0783 769 273).');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/auth/recover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone,
+          phone: normalizedPhone,
           recoveryCode: recoveryCodeInput,
           ...(resetPinMode && newPin ? { newPin } : {}),
         }),
@@ -401,7 +417,7 @@ export function ProUpgradeModal({
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
                   <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
-                  <span>Phone Number (MTN / Airtel)</span>
+                  <span>Phone Number (e.g. 0783 769 273)</span>
                 </label>
                 <input
                   type="tel"
@@ -410,7 +426,7 @@ export function ProUpgradeModal({
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+256 7XX XXX XXX"
+                  placeholder="07XX XXX XXX"
                   className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
                 />
               </div>
@@ -474,7 +490,7 @@ export function ProUpgradeModal({
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
                 <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
-                <span>Phone Number</span>
+                <span>Phone Number (e.g. 0783 769 273)</span>
               </label>
               <input
                 type="tel"
@@ -483,7 +499,7 @@ export function ProUpgradeModal({
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+256 7XX XXX XXX"
+                placeholder="07XX XXX XXX"
                 className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
               />
             </div>
@@ -553,7 +569,7 @@ export function ProUpgradeModal({
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
                 <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
-                <span>Phone Number</span>
+                <span>Phone Number (e.g. 0783 769 273)</span>
               </label>
               <input
                 type="tel"
@@ -562,7 +578,7 @@ export function ProUpgradeModal({
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+256 7XX XXX XXX"
+                placeholder="07XX XXX XXX"
                 className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
               />
             </div>
