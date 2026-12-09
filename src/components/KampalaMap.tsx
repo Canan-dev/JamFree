@@ -750,22 +750,33 @@ export default function KampalaMap({
       map.on('mouseleave', 'jamfree-corridors-line', () => {
         map.getCanvas().style.cursor = '';
       });
+      map.on('mouseenter', 'jamfree-corridors-casing', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'jamfree-corridors-casing', () => {
+        map.getCanvas().style.cursor = '';
+      });
 
       map.on('click', (e) => {
         if (pickingLocationRef.current && onPickLocationRef.current) {
           onPickLocationRef.current(e.lngLat.lat, e.lngLat.lng);
           return;
         }
-      });
-
-      map.on('click', 'jamfree-corridors-line', (e) => {
-        if (pickingLocationRef.current) return;
-        const featureId = e.features?.[0]?.properties?.id as string | undefined;
-        if (!featureId) return;
-        const found = corridorsRef.current.find((c) => c.id === featureId);
-        if (found) {
-          setActiveCardCorridorId(found.id);
-          onSelectRef.current(found);
+        const hitBox: [maplibregl.PointLike, maplibregl.PointLike] = [
+          [e.point.x - 14, e.point.y - 14],
+          [e.point.x + 14, e.point.y + 14],
+        ];
+        const corridorHits = map.queryRenderedFeatures(hitBox, {
+          layers: ['jamfree-corridors-line', 'jamfree-corridors-casing'],
+        });
+        const featureId = corridorHits[0]?.properties?.id as string | undefined;
+        if (featureId) {
+          const found = corridorsRef.current.find((c) => c.id === featureId);
+          if (found) {
+            setActivePlace(null);
+            setActiveCardCorridorId(found.id);
+            onSelectRef.current(found);
+          }
         }
       });
 
@@ -1337,7 +1348,7 @@ export default function KampalaMap({
                   >
                     <span className={`h-1.5 w-1.5 rounded-full ${causeMeta.dotClass}`} />
                     {activeCardCorridor.status === 'clear'
-                      ? 'Road is Free'
+                      ? 'No jam reported'
                       : activeCardCorridor.cause ?? 'Congestion'}
                   </span>
                 </div>

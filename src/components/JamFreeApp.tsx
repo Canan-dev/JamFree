@@ -1517,10 +1517,11 @@ export function JamFreeApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Flush with iPhone safe-area-inset-bottom */}
-      <div
-        className="z-20 shrink-0 px-3 pt-1.5 lg:hidden"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Flush to bottom edge with safe-area fill */}
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="liquid-glass-nav z-20 shrink-0 border-t border-white/10 bg-[#0d1117]/95 px-3 pt-2 lg:hidden"
+        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
       >
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
@@ -1539,7 +1540,7 @@ export function JamFreeApp() {
             { id: 'settings', label: 'Settings', icon: SettingsIcon },
           ]}
         />
-      </div>
+      </nav>
     </div>
   );
 }
