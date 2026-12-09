@@ -64,6 +64,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
+  const eventVal = String(payload.event ?? payload.type ?? '').toLowerCase();
+  if (eventVal === 'webhook.test') {
+    return NextResponse.json({ received: true, test: true }, { status: 200 });
+  }
+
   const dataObj =
     payload.data && typeof payload.data === 'object'
       ? (payload.data as Record<string, unknown>)
@@ -72,7 +77,6 @@ export async function POST(req: NextRequest) {
   const statusVal = String(
     dataObj.status ?? payload.status ?? ''
   ).toLowerCase();
-  const eventVal = String(payload.event ?? payload.type ?? '').toLowerCase();
 
   const isSuccess =
     ['completed', 'paid', 'succeeded', 'success'].includes(statusVal) ||
