@@ -135,6 +135,7 @@ export async function POST(req: NextRequest) {
         amount_mode: 'fixed',
         amount: planConfig.amountUgx,
         description: `JamFree Pro (${planConfig.subtitle}) for ${phone}`,
+        phone,
         customer_phone: phone,
         redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
         webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
@@ -152,12 +153,14 @@ export async function POST(req: NextRequest) {
       checkout_url?: string;
       payment_url?: string;
       link?: string;
-      payment_link?: { url?: string; checkout_url?: string };
+      link_code?: string;
+      payment_link?: { url?: string; checkout_url?: string; link_code?: string };
       data?: {
         url?: string;
         checkout_url?: string;
         payment_url?: string;
         link?: string;
+        link_code?: string;
       };
       message?: string;
       error?: string;
@@ -169,7 +172,7 @@ export async function POST(req: NextRequest) {
       // Non-JSON error response
     }
 
-    const checkoutUrl =
+    const baseCheckoutUrl =
       nardoData.url ||
       nardoData.checkout_url ||
       nardoData.payment_url ||
@@ -181,7 +184,7 @@ export async function POST(req: NextRequest) {
       nardoData.data?.payment_url ||
       nardoData.data?.link;
 
-    if (!nardoRes.ok || !checkoutUrl) {
+    if (!nardoRes.ok || !baseCheckoutUrl) {
       console.error(
         `NardoPay create-payment-link error (HTTP ${nardoRes.status}):`,
         rawText
@@ -200,8 +203,62 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let finalCheckoutUrl = baseCheckoutUrl;
+    const linkCode =
+      nardoData.link_code ||
+      nardoData.payment_link?.link_code ||
+      nardoData.data?.link_code ||
+      baseCheckoutUrl.match(/\/p\/([^/?#]+)/)?.[1];
+
+    if (linkCode) {
+      try {
+        const sessionEndpoint =
+          'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-checkout-session';
+        const sessionRes = await fetch(sessionEndpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            link_code: linkCode,
+            customer: { phone },
+            client_reference_id: orderId,
+            metadata: { orderId, phone, plan },
+            success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
+          }),
+        });
+        if (sessionRes.ok) {
+          const sessionData = (await sessionRes.json()) as {
+            url?: string;
+            checkout_url?: string;
+          };
+          const sessionUrl = sessionData.url || sessionData.checkout_url;
+          if (sessionUrl) {
+            finalCheckoutUrl = sessionUrl;
+          }
+        }
+      } catch {
+        // Fall back to baseCheckoutUrl if checkout-session prefill fails
+      }
+    }
+
+    try {
+      const parsedUrl = new URL(finalCheckoutUrl);
+      if (!parsedUrl.searchParams.has('phone')) {
+        parsedUrl.searchParams.set('phone', phone);
+      }
+      if (!parsedUrl.searchParams.has('customer_phone')) {
+        parsedUrl.searchParams.set('customer_phone', phone);
+      }
+      finalCheckoutUrl = parsedUrl.toString();
+    } catch {
+      // Keep original URL string if URL parsing fails
+    }
+
     const res = NextResponse.json({
-      checkout_url: checkoutUrl,
+      checkout_url: finalCheckoutUrl,
       orderId,
     });
     setSessionCookie(res, phone);

@@ -456,6 +456,10 @@ export function ProUpgradeModal({
               </div>
             </div>
 
+            <p className="text-center text-[11px] font-medium text-amber-200/90">
+              On NardoPay checkout, make sure your number starts with +256
+            </p>
+
             <button
               type="submit"
               disabled={submitting}
