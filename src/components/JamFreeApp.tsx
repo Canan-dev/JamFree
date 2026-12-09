@@ -59,6 +59,18 @@ const KampalaMap = dynamic(() => import('@/components/KampalaMap'), {
 type AppTab = 'map' | 'roads' | 'alerts' | 'settings';
 type DirectionFilter = 'all' | Direction;
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
 export function JamFreeApp() {
   const { updateAvailable, updating, applyUpdate } = usePwaUpdate();
   const [corridors, setCorridors] = useState<Corridor[]>([]);
@@ -76,6 +88,10 @@ export function JamFreeApp() {
   const [pickingLocation, setPickingLocation] = useState(false);
   const [destination, setDestination] = useState<DestinationPlace | null>(null);
   const [showIosInstallBanner, setShowIosInstallBanner] = useState(false);
+  const [pushStatus, setPushStatus] = useState<
+    'idle' | 'subscribing' | 'enabled' | 'denied' | 'unsupported' | 'error'
+  >('idle');
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [routeState, setRouteState] = useState<{
     destId: string;
     coords: [number, number][];
@@ -155,6 +171,111 @@ export function JamFreeApp() {
       window.localStorage.setItem('jamfree_ios_install_dismissed_v1', '1');
     } catch {
       // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      !('Notification' in window) ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      setPushStatus('denied');
+      return;
+    }
+    let active = true;
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => reg?.pushManager.getSubscription())
+      .then((sub) => {
+        if (active && sub) {
+          setPushStatus('enabled');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleEnablePushAlerts = useCallback(async () => {
+    if (
+      typeof window === 'undefined' ||
+      !('Notification' in window) ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
+      setPushStatus('unsupported');
+      setPushMessage(
+        'Push alerts on iPhone require adding JamFree to your Home Screen first (Share → Add to Home Screen).'
+      );
+      return;
+    }
+
+    setPushStatus('subscribing');
+    setPushMessage(null);
+
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        setPushStatus('denied');
+        setPushMessage(
+          'Notifications were blocked. Enable them in your browser or iPhone Settings.'
+        );
+        return;
+      }
+
+      const reg =
+        (await navigator.serviceWorker.getRegistration()) ??
+        (await navigator.serviceWorker.register('/sw.js'));
+      await navigator.serviceWorker.ready;
+
+      let subscription = await reg.pushManager.getSubscription();
+      if (!subscription) {
+        let publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
+        if (!publicKey) {
+          const keyRes = await fetch('/api/push/subscribe');
+          if (keyRes.ok) {
+            const keyData = (await keyRes.json()) as { publicKey?: string | null };
+            publicKey = keyData.publicKey ?? '';
+          }
+        }
+        if (!publicKey) {
+          setPushStatus('error');
+          setPushMessage('Push notifications are not configured on the server yet.');
+          return;
+        }
+        subscription = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
+      }
+
+      const saveRes = await fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(subscription.toJSON()),
+      });
+
+      if (!saveRes.ok) {
+        setPushStatus('error');
+        setPushMessage('Could not save push subscription. Please try again.');
+        return;
+      }
+
+      setPushStatus('enabled');
+      setPushMessage(
+        'Update & Jam Alerts enabled! You will be notified when new JamFree updates deploy.'
+      );
+    } catch {
+      setPushStatus('error');
+      setPushMessage(
+        'Unable to enable push alerts right now. Make sure JamFree is installed on your Home Screen.'
+      );
     }
   }, []);
 
@@ -911,6 +1032,53 @@ export function JamFreeApp() {
           )}
         </div>
       </div>
+
+      <div className="rounded-2xl border border-white/10 bg-[#11151c] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Background Update &amp; Jam Alerts
+            </h2>
+            <p className="mt-1 text-xs text-[#9ca3af]">
+              Get notified even when JamFree is closed whenever new Kampala routes or app updates are deployed.
+            </p>
+          </div>
+          <Bell
+            className={`mt-0.5 h-5 w-5 shrink-0 ${
+              pushStatus === 'enabled' ? 'text-[#4ade80]' : 'text-[#38bdf8]'
+            }`}
+          />
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleEnablePushAlerts()}
+            disabled={pushStatus === 'subscribing'}
+            className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              pushStatus === 'enabled'
+                ? 'border border-[#22c55e]/50 bg-[#16a34a]/20 text-[#4ade80]'
+                : 'bg-[#0ea5e9] text-[#090b0e] hover:bg-[#38bdf8]'
+            }`}
+          >
+            {pushStatus === 'subscribing'
+              ? 'Enabling…'
+              : pushStatus === 'enabled'
+                ? 'Update & Jam Alerts Enabled ✓'
+                : 'Enable Update & Jam Alerts'}
+          </button>
+        </div>
+
+        {pushMessage && (
+          <p
+            className={`mt-2.5 text-xs ${
+              pushStatus === 'enabled' ? 'text-[#4ade80]' : 'text-amber-300'
+            }`}
+          >
+            {pushMessage}
+          </p>
+        )}
+      </div>
     </div>
   );
 
@@ -986,9 +1154,9 @@ export function JamFreeApp() {
       <SplashScreen dataReady={!loading} />
 
       {/* Top Navigation Bar */}
-      <header className="liquid-glass-header pt-safe z-20 flex shrink-0 items-center justify-between gap-2 px-3 pb-2.5 md:px-5">
-        <div className="flex items-center gap-2.5">
-          <div className="relative h-9 w-9 overflow-hidden rounded-xl border border-white/15 bg-[#fa0001]">
+      <header className="liquid-glass-header pt-safe z-20 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 sm:gap-2 sm:px-3 md:px-5">
+        <div className="flex min-w-0 shrink items-center gap-2 sm:gap-2.5">
+          <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#fa0001] sm:h-9 sm:w-9">
             <Image
               src="/logo.png?v=2"
               alt="JamFree"
@@ -998,11 +1166,13 @@ export function JamFreeApp() {
               className="object-cover"
             />
           </div>
-          <div>
-            <h1 className="text-base font-bold leading-tight tracking-tight">
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-bold leading-tight tracking-tight sm:text-base">
               Jam<span className="text-[#22c55e]">Free</span>
             </h1>
-            <p className="text-[11px] opacity-70">Kampala Live Traffic</p>
+            <p className="truncate text-[10px] opacity-70 sm:text-[11px]">
+              Kampala Live Traffic
+            </p>
           </div>
         </div>
 
@@ -1027,7 +1197,7 @@ export function JamFreeApp() {
         </div>
 
         {/* Right Controls: Live clock, Update, Driver Mode, Refresh */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
           <div className="hidden items-center gap-1.5 px-2 text-xs text-[var(--lg-text-muted)] xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             <span className="font-medium text-[var(--lg-text)]">Live</span>
@@ -1040,18 +1210,20 @@ export function JamFreeApp() {
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               whileTap={{ scale: 0.95 }}
-              onClick={applyUpdate}
+              onClick={() => void applyUpdate()}
               disabled={updating}
               aria-label="Update app to latest version"
               {...glassHandlers}
-              className="liquid-glass-pill liquid-glass-interactive flex min-h-[38px] items-center gap-1.5 !border-[#38bdf8]/60 !bg-[#0ea5e9]/20 px-3 py-1.5 text-xs font-semibold text-[#bae6fd] shadow-[0_0_16px_rgba(56,189,248,0.35)] transition hover:!bg-[#0ea5e9]/30"
+              className="liquid-glass-pill liquid-glass-interactive flex min-h-[36px] shrink-0 items-center gap-1 !border-[#38bdf8]/60 !bg-[#0ea5e9]/20 px-2.5 py-1.5 text-xs font-semibold text-[#bae6fd] shadow-[0_0_16px_rgba(56,189,248,0.35)] transition hover:!bg-[#0ea5e9]/30 sm:min-h-[38px] sm:gap-1.5 sm:px-3"
             >
               <ArrowUpCircle
-                className={`relative z-10 h-4 w-4 text-[#38bdf8] ${
+                className={`relative z-10 h-4 w-4 shrink-0 text-[#38bdf8] ${
                   updating ? 'animate-spin' : 'animate-pulse'
                 }`}
               />
-              <span className="relative z-10">{updating ? 'Updating…' : 'Update'}</span>
+              <span className="relative z-10 whitespace-nowrap">
+                {updating ? 'Updating…' : 'Update'}
+              </span>
             </motion.button>
           )}
 
@@ -1062,7 +1234,7 @@ export function JamFreeApp() {
             disabled={!driverAudio.supported}
             aria-pressed={driverAudio.enabled}
             {...glassHandlers}
-            className={`liquid-glass-pill liquid-glass-interactive flex min-h-[38px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`liquid-glass-pill liquid-glass-interactive flex min-h-[36px] shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold transition sm:min-h-[38px] sm:px-3.5 ${
               driverAudio.enabled
                 ? '!border-[#22c55e]/60 !bg-[#22c55e] !text-[#090b0e]'
                 : 'hover:border-white/30'
@@ -1082,7 +1254,7 @@ export function JamFreeApp() {
             onClick={() => fetchCorridors(true)}
             aria-label="Refresh traffic status"
             {...glassHandlers}
-            className="liquid-glass-pill liquid-glass-interactive flex min-h-[38px] min-w-[38px] items-center justify-center"
+            className="liquid-glass-pill liquid-glass-interactive flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center sm:min-h-[38px] sm:min-w-[38px]"
           >
             <RefreshCw
               className={`relative z-10 h-4 w-4 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
