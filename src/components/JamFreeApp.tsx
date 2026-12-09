@@ -146,16 +146,20 @@ export function JamFreeApp() {
   // Detect iOS Safari (non-standalone) for "Add to Home Screen" install guide
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const isIos =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ua = navigator.userAgent || '';
+    const isNonIosDesktopOrAndroid = /Android|Windows|Win32|Win64|Linux|CrOS/i.test(ua);
+    const isIosDevice =
+      !isNonIosDesktopOrAndroid &&
+      (/iPhone|iPad|iPod/i.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
+      !('MSStream' in window);
     const navWithStandalone = window.navigator as Navigator & {
       standalone?: boolean;
     };
     const isStandalone =
-      navWithStandalone.standalone === true ||
+      Boolean(navWithStandalone.standalone) ||
       window.matchMedia('(display-mode: standalone)').matches;
-    if (!isIos || isStandalone) return;
+    if (!isIosDevice || isStandalone) return;
     try {
       if (window.localStorage.getItem('jamfree_ios_install_dismissed_v1') === '1') {
         return;
