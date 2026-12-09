@@ -16,8 +16,10 @@ import {
   Route,
   Search,
   Settings as SettingsIcon,
+  Share,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -73,10 +75,13 @@ export function JamFreeApp() {
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [pickingLocation, setPickingLocation] = useState(false);
   const [destination, setDestination] = useState<DestinationPlace | null>(null);
+  const [showIosInstallBanner, setShowIosInstallBanner] = useState(false);
   const [routeState, setRouteState] = useState<{
     destId: string;
     coords: [number, number][];
+    alternatives: [number, number][][];
     distanceKm: number | null;
+    offlineError: string | null;
   } | null>(null);
   const lastFetchedRouteRef = useRef<{
     destId: string;
@@ -95,14 +100,62 @@ export function JamFreeApp() {
 
   const location = useUserLocation();
 
-  // Auto-locate user with real GPS as soon as JamFree opens
+  // Smart GPS permission check: auto-locate returning users with 'granted' permission, zero popup on first load
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      location.requestLocation(true, true);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    let active = true;
+    const checkPermissionAndAutoLocate = async () => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+          const status = await navigator.permissions.query({
+            name: 'geolocation' as PermissionName,
+          });
+          if (active && status.state === 'granted') {
+            location.requestLocation(true, true);
+          }
+        }
+      } catch {
+        // Unsupported (e.g., iOS Safari) — stay centered on Kampala with zero popup
+      }
+    };
+    void checkPermissionAndAutoLocate();
+    return () => {
+      active = false;
+    };
     // Run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Detect iOS Safari (non-standalone) for "Add to Home Screen" install guide
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isIos =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const navWithStandalone = window.navigator as Navigator & {
+      standalone?: boolean;
+    };
+    const isStandalone =
+      navWithStandalone.standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches;
+    if (!isIos || isStandalone) return;
+    try {
+      if (window.localStorage.getItem('jamfree_ios_install_dismissed_v1') === '1') {
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    const timer = window.setTimeout(() => setShowIosInstallBanner(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const dismissIosInstallBanner = useCallback(() => {
+    setShowIosInstallBanner(false);
+    try {
+      window.localStorage.setItem('jamfree_ios_install_dismissed_v1', '1');
+    } catch {
+      // ignore
+    }
   }, []);
 
   const formatUpdatedLabel = useCallback((timestampMs: number | null) => {
@@ -188,8 +241,8 @@ export function JamFreeApp() {
       return;
     }
 
-    const originLat = location.coords?.lat ?? 0.3136;
-    const originLng = location.coords?.lng ?? 32.5811;
+    const originLat = location.coords?.lat ?? 0.3476;
+    const originLng = location.coords?.lng ?? 32.5825;
     const prev = lastFetchedRouteRef.current;
 
     if (
@@ -215,27 +268,86 @@ export function JamFreeApp() {
       try {
         const res = await fetch(
           `/api/route?fromLat=${originLat}&fromLng=${originLng}&toLat=${destLat}&toLng=${destLng}`,
-          { signal: AbortSignal.timeout(8000) }
+          { signal: AbortSignal.timeout(9000) }
         );
-        if (!res.ok || !active) return;
-        const data = (await res.json()) as {
-          coordinates?: [number, number][];
-          distanceKm?: number | null;
-        };
-        if (!active) return;
-        if (Array.isArray(data.coordinates) && data.coordinates.length >= 2) {
-          setRouteState({
-            destId,
-            coords: data.coordinates,
-            distanceKm:
-              typeof data.distanceKm === 'number' &&
-              Number.isFinite(data.distanceKm)
-                ? data.distanceKm
-                : null,
-          });
+        if (res.ok && active) {
+          const data = (await res.json()) as {
+            coordinates?: [number, number][];
+            alternatives?: Array<{ coordinates?: [number, number][] }>;
+            distanceKm?: number | null;
+            source?: string;
+            error?: string;
+          };
+          if (!active) return;
+          if (Array.isArray(data.coordinates) && data.coordinates.length >= 2) {
+            const altCoords = (data.alternatives ?? [])
+              .map((a) => a.coordinates)
+              .filter(
+                (c): c is [number, number][] => Array.isArray(c) && c.length >= 2
+              );
+            setRouteState({
+              destId,
+              coords: data.coordinates,
+              alternatives: altCoords,
+              distanceKm:
+                typeof data.distanceKm === 'number' &&
+                Number.isFinite(data.distanceKm)
+                  ? data.distanceKm
+                  : null,
+              offlineError: null,
+            });
+            return;
+          }
         }
       } catch {
-        // Keep existing or fallback route
+        // Try direct OSRM fallback below if online
+      }
+
+      if (active && typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const directRes = await fetch(
+            `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson&alternatives=true`,
+            { signal: AbortSignal.timeout(8000) }
+          );
+          if (directRes.ok && active) {
+            const osrmData = (await directRes.json()) as {
+              routes?: Array<{
+                distance: number;
+                geometry?: { coordinates?: [number, number][] };
+              }>;
+            };
+            const valid = (osrmData.routes ?? []).filter(
+              (r) =>
+                Array.isArray(r.geometry?.coordinates) &&
+                r.geometry.coordinates.length >= 2
+            );
+            if (valid.length > 0) {
+              setRouteState({
+                destId,
+                coords: valid[0].geometry!.coordinates!,
+                alternatives: valid
+                  .slice(1, 3)
+                  .map((r) => r.geometry!.coordinates!),
+                distanceKm: valid[0].distance / 1000,
+                offlineError: null,
+              });
+              return;
+            }
+          }
+        } catch {
+          // Offline or OSRM unreachable
+        }
+      }
+
+      if (active) {
+        setRouteState({
+          destId,
+          coords: [],
+          alternatives: [],
+          distanceKm: null,
+          offlineError:
+            'Road routing is unavailable offline. Showing corridor traffic estimates.',
+        });
       }
     };
 
@@ -256,9 +368,26 @@ export function JamFreeApp() {
     }
     const origin = location.coords
       ? { lat: location.coords.lat, lng: location.coords.lng }
-      : { lat: 0.3136, lng: 32.5811 };
+      : { lat: 0.3476, lng: 32.5825 };
     return trimRouteToOrigin(routeState.coords, origin);
   }, [destination, routeState, location.coords]);
+
+  const alternativeRouteCoordinates = useMemo(() => {
+    if (
+      !destination ||
+      !routeState ||
+      routeState.destId !== destination.id ||
+      routeState.alternatives.length === 0
+    ) {
+      return null;
+    }
+    return routeState.alternatives;
+  }, [destination, routeState]);
+
+  const routeOfflineError =
+    destination && routeState && routeState.destId === destination.id
+      ? routeState.offlineError
+      : null;
 
   const osrmDistanceKm =
     destination && routeState && routeState.destId === destination.id
@@ -964,6 +1093,26 @@ export function JamFreeApp() {
 
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {showIosInstallBanner && (
+          <div className="z-20 flex shrink-0 items-center justify-between gap-2.5 border-b border-[#38bdf8]/30 bg-[#0ea5e9]/15 px-3 py-2 text-xs text-[#e0f2fe] md:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <Share className="h-4 w-4 shrink-0 text-[#38bdf8]" />
+              <p className="leading-snug">
+                To install JamFree on your iPhone: tap the{' '}
+                <span className="font-semibold text-white">Share</span> icon (box with arrow) in Safari, then tap{' '}
+                <span className="font-semibold text-white">&apos;Add to Home Screen&apos;</span>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissIosInstallBanner}
+              aria-label="Dismiss install guide"
+              className="shrink-0 rounded-lg p-1 text-[#bae6fd] transition hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         {driverAudio.enabled && routeAnalysis && (
           <div
             className={`z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs md:px-5 ${
@@ -1030,6 +1179,7 @@ export function JamFreeApp() {
                     destination={destination}
                     routeOrigin={routeAnalysis?.origin ?? null}
                     routeCoordinates={liveRouteCoordinates}
+                    alternativeRoutes={alternativeRouteCoordinates}
                     followUser={driverAudio.enabled}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true, true)}
@@ -1060,6 +1210,15 @@ export function JamFreeApp() {
                   onFocusCorridor={handleFocusCorridor}
                   onStartDriverMode={handleStartDriverMode}
                   onSpeakRouteUpdate={driverAudio.speakBriefing}
+                  onSearchFocus={() => {
+                    if (!location.coords && location.state !== 'locating') {
+                      location.requestLocation(true, true);
+                    }
+                  }}
+                  locationDenied={location.state === 'denied'}
+                  manualStartSpots={KAMPALA_DEMO_SPOTS}
+                  onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
+                  routeOfflineError={routeOfflineError}
                   compact
                 />
                 {renderLocationTrafficCard(true)}
@@ -1081,6 +1240,7 @@ export function JamFreeApp() {
                     destination={destination}
                     routeOrigin={routeAnalysis?.origin ?? null}
                     routeCoordinates={liveRouteCoordinates}
+                    alternativeRoutes={alternativeRouteCoordinates}
                     followUser={driverAudio.enabled}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true, true)}
@@ -1112,6 +1272,15 @@ export function JamFreeApp() {
                     onFocusCorridor={handleFocusCorridor}
                     onStartDriverMode={handleStartDriverMode}
                     onSpeakRouteUpdate={driverAudio.speakBriefing}
+                    onSearchFocus={() => {
+                      if (!location.coords && location.state !== 'locating') {
+                        location.requestLocation(true, true);
+                      }
+                    }}
+                    locationDenied={location.state === 'denied'}
+                    manualStartSpots={KAMPALA_DEMO_SPOTS}
+                    onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
+                    routeOfflineError={routeOfflineError}
                   />
                   {renderLocationTrafficCard(false)}
                   <RoadsOverview corridors={corridors} />

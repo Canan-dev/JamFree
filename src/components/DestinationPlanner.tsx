@@ -42,6 +42,11 @@ interface DestinationPlannerProps {
   onFocusCorridor: (corridorId: string) => void;
   onStartDriverMode: () => void;
   onSpeakRouteUpdate: () => void;
+  onSearchFocus?: () => void;
+  locationDenied?: boolean;
+  manualStartSpots?: { label: string; lat: number; lng: number }[];
+  onManualRoadSelect?: (spot: { label: string; lat: number; lng: number }) => void;
+  routeOfflineError?: string | null;
   compact?: boolean;
 }
 
@@ -63,6 +68,11 @@ export function DestinationPlanner({
   onFocusCorridor,
   onStartDriverMode,
   onSpeakRouteUpdate,
+  onSearchFocus,
+  locationDenied = false,
+  manualStartSpots = [],
+  onManualRoadSelect,
+  routeOfflineError = null,
   compact = false,
 }: DestinationPlannerProps) {
   const [searchText, setSearchText] = useState('');
@@ -167,7 +177,10 @@ export function DestinationPlanner({
         <input
           type="text"
           value={searchText}
-          onFocus={() => setOpenDropdown(true)}
+          onFocus={() => {
+            setOpenDropdown(true);
+            onSearchFocus?.();
+          }}
           onChange={(e) => {
             setSearchText(e.target.value);
             setOpenDropdown(true);
@@ -213,6 +226,33 @@ export function DestinationPlanner({
           </div>
         )}
       </div>
+
+      {/* Friendly fallback when GPS permission is denied */}
+      {locationDenied && manualStartSpots.length > 0 && onManualRoadSelect && (
+        <div className="mt-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5">
+          <p className="text-[11px] font-medium text-amber-200">
+            GPS permission was denied. Pick your starting road manually below or enable location in browser settings:
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {manualStartSpots.map((spot) => (
+              <button
+                key={spot.label}
+                type="button"
+                onClick={() => onManualRoadSelect(spot)}
+                className="rounded-full border border-amber-400/30 bg-[#090b0e]/70 px-2 py-0.5 text-[10px] font-medium text-amber-100 transition hover:border-amber-300"
+              >
+                {spot.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {routeOfflineError && (
+        <p className="mt-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] text-[#9ca3af]">
+          {routeOfflineError}
+        </p>
+      )}
 
       {/* Quick Chips when no destination is selected */}
       {!destination && (

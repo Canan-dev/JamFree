@@ -13,11 +13,15 @@ interface OsrmRouteResponse {
   }>;
 }
 
-interface CachedRoute {
-  expiresAt: number;
+interface RouteGeometryItem {
   coordinates: [number, number][];
   distanceKm: number;
   durationMinutes: number;
+}
+
+interface CachedRoute extends RouteGeometryItem {
+  expiresAt: number;
+  alternatives: RouteGeometryItem[];
 }
 
 const routeCache = new Map<string, CachedRoute>();
@@ -45,14 +49,15 @@ export async function GET(req: NextRequest) {
       coordinates: cached.coordinates,
       distanceKm: cached.distanceKm,
       durationMinutes: cached.durationMinutes,
+      alternatives: cached.alternatives,
       source: 'osrm-cache',
     });
   }
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&alternatives=true`;
 
     const res = await fetch(url, {
       signal: controller.signal,
@@ -65,40 +70,53 @@ export async function GET(req: NextRequest) {
 
     if (res.ok) {
       const data = (await res.json()) as OsrmRouteResponse;
-      const route = data.routes?.[0];
-      const coords = route?.geometry?.coordinates;
-      if (route && Array.isArray(coords) && coords.length >= 2) {
-        const distanceKm = route.distance / 1000;
-        const durationMinutes = Math.max(1, Math.round(route.duration / 60));
+      const validRoutes: RouteGeometryItem[] = (data.routes ?? [])
+        .filter(
+          (r) =>
+            Array.isArray(r.geometry?.coordinates) &&
+            r.geometry.coordinates.length >= 2
+        )
+        .map((r) => ({
+          coordinates: r.geometry!.coordinates,
+          distanceKm: r.distance / 1000,
+          durationMinutes: Math.max(1, Math.round(r.duration / 60)),
+        }));
+
+      if (validRoutes.length > 0) {
+        const primary = validRoutes[0];
+        const alternatives = validRoutes.slice(1, 3);
+
         if (routeCache.size >= 300) {
           const oldestKey = routeCache.keys().next().value;
           if (oldestKey) routeCache.delete(oldestKey);
         }
         routeCache.set(cacheKey, {
           expiresAt: Date.now() + CACHE_TTL_MS,
-          coordinates: coords,
-          distanceKm,
-          durationMinutes,
+          coordinates: primary.coordinates,
+          distanceKm: primary.distanceKm,
+          durationMinutes: primary.durationMinutes,
+          alternatives,
         });
+
         return NextResponse.json({
-          coordinates: coords,
-          distanceKm,
-          durationMinutes,
+          coordinates: primary.coordinates,
+          distanceKm: primary.distanceKm,
+          durationMinutes: primary.durationMinutes,
+          alternatives,
           source: 'osrm',
         });
       }
     }
   } catch {
-    // Fall back gracefully if OSRM is unreachable
+    // Gracefully handle OSRM network/timeout errors
   }
 
   return NextResponse.json({
-    coordinates: [
-      [fromLng, fromLat],
-      [toLng, toLat],
-    ] as [number, number][],
+    coordinates: [] as [number, number][],
+    alternatives: [] as RouteGeometryItem[],
     distanceKm: null,
     durationMinutes: null,
-    source: 'fallback',
+    source: 'unavailable',
+    error: 'Road routing unavailable offline or while OSRM is unreachable.',
   });
 }

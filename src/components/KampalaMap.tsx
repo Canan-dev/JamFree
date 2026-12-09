@@ -19,7 +19,7 @@ import { UserCoordinates } from '@/lib/location-traffic';
 import { CAUSE_META, CLEAR_CAUSE_META, formatDirection, STATUS_META } from '@/lib/status-styles';
 import { Corridor } from '@/types/traffic';
 
-const KAMPALA_CENTER: [number, number] = [32.5811, 0.3136]; // [lng, lat]
+const KAMPALA_CENTER: [number, number] = [32.5825, 0.3476]; // [lng, lat]
 const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 
 interface NearbyPlace {
@@ -79,6 +79,7 @@ interface KampalaMapProps {
   destination?: MapDestination | null;
   routeOrigin?: { lat: number; lng: number } | null;
   routeCoordinates?: [number, number][] | null;
+  alternativeRoutes?: [number, number][][] | null;
   followUser?: boolean;
   onSelectCorridor: (corridor: Corridor) => void;
   onRequestLocation: () => void;
@@ -134,8 +135,6 @@ function buildUserGeoJson(
 }
 
 function buildRouteGeoJson(
-  origin: { lat: number; lng: number } | null | undefined,
-  destination: MapDestination | null | undefined,
   routeCoordinates?: [number, number][] | null
 ): GeoJSON.FeatureCollection<GeoJSON.LineString> {
   if (routeCoordinates && routeCoordinates.length >= 2) {
@@ -153,24 +152,27 @@ function buildRouteGeoJson(
       ],
     };
   }
-  if (!origin || !destination) {
+  return { type: 'FeatureCollection', features: [] };
+}
+
+function buildAltRoutesGeoJson(
+  alternativeRoutes?: [number, number][][] | null
+): GeoJSON.FeatureCollection<GeoJSON.LineString> {
+  if (!alternativeRoutes || alternativeRoutes.length === 0) {
     return { type: 'FeatureCollection', features: [] };
   }
   return {
     type: 'FeatureCollection',
-    features: [
-      {
+    features: alternativeRoutes
+      .filter((coords) => coords.length >= 2)
+      .map((coordinates) => ({
         type: 'Feature',
         properties: {},
         geometry: {
           type: 'LineString',
-          coordinates: [
-            [origin.lng, origin.lat],
-            [destination.lng, destination.lat],
-          ],
+          coordinates,
         },
-      },
-    ],
+      })),
   };
 }
 
@@ -204,6 +206,7 @@ export default function KampalaMap({
   destination = null,
   routeOrigin = null,
   routeCoordinates = null,
+  alternativeRoutes = null,
   followUser = false,
   onSelectCorridor,
   onRequestLocation,
@@ -245,6 +248,7 @@ export default function KampalaMap({
   const destinationRef = useRef(destination);
   const routeOriginRef = useRef(routeOrigin);
   const routeCoordinatesRef = useRef(routeCoordinates);
+  const alternativeRoutesRef = useRef(alternativeRoutes);
   const followUserRef = useRef(followUser);
   const lastFlownDestIdRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelectCorridor);
@@ -259,6 +263,7 @@ export default function KampalaMap({
     destinationRef.current = destination;
     routeOriginRef.current = routeOrigin;
     routeCoordinatesRef.current = routeCoordinates;
+    alternativeRoutesRef.current = alternativeRoutes;
     followUserRef.current = followUser;
     onSelectRef.current = onSelectCorridor;
     pickingLocationRef.current = pickingLocation;
@@ -271,6 +276,7 @@ export default function KampalaMap({
     destination,
     routeOrigin,
     routeCoordinates,
+    alternativeRoutes,
     followUser,
     onSelectCorridor,
     pickingLocation,
@@ -594,13 +600,30 @@ export default function KampalaMap({
         data: buildUserGeoJson(userLocationRef.current),
       });
 
+      map.addSource('jamfree-alt-routes', {
+        type: 'geojson',
+        data: buildAltRoutesGeoJson(alternativeRoutesRef.current),
+      });
+
+      map.addLayer({
+        id: 'jamfree-alt-routes-line',
+        type: 'line',
+        source: 'jamfree-alt-routes',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#94a3b8',
+          'line-width': 3.5,
+          'line-opacity': 0.55,
+          'line-dasharray': [2, 1.5],
+        },
+      });
+
       map.addSource('jamfree-route', {
         type: 'geojson',
-        data: buildRouteGeoJson(
-          routeOriginRef.current,
-          destinationRef.current,
-          routeCoordinatesRef.current
-        ),
+        data: buildRouteGeoJson(routeCoordinatesRef.current),
       });
 
       map.addLayer({
@@ -847,15 +870,17 @@ export default function KampalaMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
+    const altRouteSrc = map.getSource('jamfree-alt-routes') as
+      | maplibregl.GeoJSONSource
+      | undefined;
     const routeSrc = map.getSource('jamfree-route') as
       | maplibregl.GeoJSONSource
       | undefined;
     const destSrc = map.getSource('jamfree-destination') as
       | maplibregl.GeoJSONSource
       | undefined;
-    routeSrc?.setData(
-      buildRouteGeoJson(routeOrigin, destination, routeCoordinates)
-    );
+    altRouteSrc?.setData(buildAltRoutesGeoJson(alternativeRoutes));
+    routeSrc?.setData(buildRouteGeoJson(routeCoordinates));
     destSrc?.setData(buildDestinationGeoJson(destination));
 
     if (!destination) {
@@ -890,7 +915,7 @@ export default function KampalaMap({
         }
       }
     }
-  }, [destination, routeOrigin, routeCoordinates]);
+  }, [destination, routeOrigin, routeCoordinates, alternativeRoutes]);
 
   // Follow user in Driver Mode when followUser is enabled or location updates
   useEffect(() => {

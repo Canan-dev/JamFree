@@ -16,8 +16,8 @@ export type VoiceSpeed = 'slow' | 'normal' | 'fast';
 
 const SPEED_RATE: Record<VoiceSpeed, number> = {
   slow: 0.85,
-  normal: 0.98,
-  fast: 1.15,
+  normal: 0.95,
+  fast: 1.12,
 };
 
 export function buildDriverBriefing(
@@ -145,14 +145,58 @@ export function buildDriverBriefing(
 
 const emptySubscribe = () => () => {};
 
+const PREFERRED_IOS_VOICES = [
+  'samantha',
+  'daniel',
+  'karen',
+  'moira',
+  'tessa',
+  'serena',
+  'martha',
+  'arthur',
+  'aaron',
+  'nicky',
+  'alex',
+  'allison',
+  'ava',
+  'susan',
+  'victoria',
+  'kate',
+  'oliver',
+];
+
+const ROBOTIC_VOICE_PATTERN =
+  /\b(albert|fred|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|junior|kathy|organ|ralph|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+
+function voiceQualityRank(voice: SpeechSynthesisVoice): number {
+  const lowerName = voice.name.toLowerCase();
+  if (ROBOTIC_VOICE_PATTERN.test(lowerName)) return 1000;
+
+  const preferredIdx = PREFERRED_IOS_VOICES.findIndex((p) =>
+    lowerName.includes(p)
+  );
+  if (preferredIdx !== -1) return preferredIdx;
+
+  const lang = voice.lang.toLowerCase();
+  if (lang === 'en-gb' || lang === 'en-us') return 100;
+  if (lang.startsWith('en-')) return 200;
+  return 300;
+}
+
 function getSortedEnglishVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return [];
   }
   const all = window.speechSynthesis.getVoices();
   const english = all.filter((v) => v.lang.toLowerCase().startsWith('en'));
-  const list = english.length > 0 ? english : all;
+  const cleanEnglish = english.filter(
+    (v) => !ROBOTIC_VOICE_PATTERN.test(v.name)
+  );
+  const list =
+    cleanEnglish.length > 0 ? cleanEnglish : english.length > 0 ? english : all;
   return [...list].sort((a, b) => {
+    const rankDiff = voiceQualityRank(a) - voiceQualityRank(b);
+    if (rankDiff !== 0) return rankDiff;
     if (a.localService !== b.localService) return a.localService ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
@@ -194,9 +238,11 @@ export function useDriverAudio(
     };
 
     const raf = window.requestAnimationFrame(loadVoices);
+    const fallbackTimer = window.setTimeout(loadVoices, 250);
     window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
     return () => {
       window.cancelAnimationFrame(raf);
+      window.clearTimeout(fallbackTimer);
       window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
     };
   }, [supported]);
@@ -220,9 +266,14 @@ export function useDriverAudio(
       const targetURI = overrideVoiceURI ?? selectedVoiceURI;
       const chosen =
         voices.find((v) => v.voiceURI === targetURI) ?? voices[0] ?? null;
-      if (chosen) utterance.voice = chosen;
+      if (chosen) {
+        utterance.voice = chosen;
+        utterance.lang = chosen.lang;
+      } else {
+        utterance.lang = 'en-US';
+      }
       utterance.rate = SPEED_RATE[overrideSpeed ?? speed];
-      utterance.pitch = 1;
+      utterance.pitch = 1.0;
       utterance.onstart = () => setSpeaking(true);
       utterance.onend = () => setSpeaking(false);
       utterance.onerror = () => setSpeaking(false);
