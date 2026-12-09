@@ -134,10 +134,32 @@ function buildUserGeoJson(
   };
 }
 
+function normalizeRouteCoords(
+  coords?: [number, number][] | null
+): [number, number][] {
+  if (!coords || coords.length < 2) return [];
+  return coords
+    .filter(
+      (pt): pt is [number, number] =>
+        Array.isArray(pt) &&
+        pt.length >= 2 &&
+        Number.isFinite(pt[0]) &&
+        Number.isFinite(pt[1])
+    )
+    .map(([a, b]) => {
+      // Defensive check: Kampala lat (~0.3) vs lng (~32.5)
+      if (Math.abs(a) < 10 && Math.abs(b) > 20) {
+        return [b, a] as [number, number];
+      }
+      return [a, b] as [number, number];
+    });
+}
+
 function buildRouteGeoJson(
   routeCoordinates?: [number, number][] | null
 ): GeoJSON.FeatureCollection<GeoJSON.LineString> {
-  if (routeCoordinates && routeCoordinates.length >= 2) {
+  const normalized = normalizeRouteCoords(routeCoordinates);
+  if (normalized.length >= 2) {
     return {
       type: 'FeatureCollection',
       features: [
@@ -146,7 +168,7 @@ function buildRouteGeoJson(
           properties: {},
           geometry: {
             type: 'LineString',
-            coordinates: routeCoordinates,
+            coordinates: normalized,
           },
         },
       ],
@@ -164,6 +186,7 @@ function buildAltRoutesGeoJson(
   return {
     type: 'FeatureCollection',
     features: alternativeRoutes
+      .map((coords) => normalizeRouteCoords(coords))
       .filter((coords) => coords.length >= 2)
       .map((coordinates) => ({
         type: 'Feature',
@@ -253,6 +276,7 @@ export default function KampalaMap({
   const followUserRef = useRef(followUser);
   const isFollowingUserRef = useRef(false);
   const lastFlownDestIdRef = useRef<string | null>(null);
+  const lastFittedRouteKeyRef = useRef<string | null>(null);
 
   const updateFollowingUser = useCallback((next: boolean) => {
     isFollowingUserRef.current = next;
@@ -640,9 +664,17 @@ export default function KampalaMap({
           'line-cap': 'round',
         },
         paint: {
-          'line-color': '#090b0e',
-          'line-width': 8,
-          'line-opacity': 0.75,
+          'line-color': '#1e3a8a',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            11,
+            7,
+            16,
+            12,
+          ],
+          'line-opacity': 0.9,
         },
       });
 
@@ -655,9 +687,17 @@ export default function KampalaMap({
           'line-cap': 'round',
         },
         paint: {
-          'line-color': '#38bdf8',
-          'line-width': 4.5,
-          'line-opacity': 0.96,
+          'line-color': '#3B82F6',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            11,
+            4.5,
+            16,
+            8,
+          ],
+          'line-opacity': 1,
         },
       });
 
@@ -915,8 +955,47 @@ export default function KampalaMap({
     routeSrc?.setData(buildRouteGeoJson(routeCoordinates));
     destSrc?.setData(buildDestinationGeoJson(destination));
 
+    // Keep route and pins visibly above base/traffic layers
+    for (const layerId of [
+      'jamfree-alt-routes-line',
+      'jamfree-route-casing',
+      'jamfree-route-line',
+      'jamfree-destination-halo',
+      'jamfree-destination-pin',
+      'jamfree-destination-label',
+      'jamfree-user-halo',
+      'jamfree-user-dot',
+    ]) {
+      if (map.getLayer(layerId)) {
+        map.moveLayer(layerId);
+      }
+    }
+
     if (!destination) {
       lastFlownDestIdRef.current = null;
+      lastFittedRouteKeyRef.current = null;
+      return;
+    }
+
+    const normalizedRoute = normalizeRouteCoords(routeCoordinates);
+    const routeKey = `${destination.id}:${normalizedRoute.length}`;
+
+    if (normalizedRoute.length >= 2 && lastFittedRouteKeyRef.current !== routeKey) {
+      lastFittedRouteKeyRef.current = routeKey;
+      lastFlownDestIdRef.current = destination.id;
+      shouldCenterOnUserRef.current = false;
+      const bounds = new maplibregl.LngLatBounds(
+        normalizedRoute[0],
+        normalizedRoute[0]
+      );
+      for (const coord of normalizedRoute) {
+        bounds.extend(coord);
+      }
+      if (routeOrigin) {
+        bounds.extend([routeOrigin.lng, routeOrigin.lat]);
+      }
+      bounds.extend([destination.lng, destination.lat]);
+      map.fitBounds(bounds, { padding: 56, maxZoom: 15.2, duration: 650 });
       return;
     }
 

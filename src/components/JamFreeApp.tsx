@@ -8,6 +8,7 @@ import {
   ArrowUpCircle,
   Bell,
   CheckCircle2,
+  Crown,
   LocateFixed,
   Map as MapIcon,
   MapPin,
@@ -23,8 +24,10 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdBanner } from '@/components/AdBanner';
 import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
+import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
@@ -94,6 +97,16 @@ export function JamFreeApp() {
   const [updateAlertsEnabled, setUpdateAlertsEnabled] = useState(false);
   const [jamAlertsEnabled, setJamAlertsEnabled] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [proStatus, setProStatus] = useState<ProStatusState>({
+    isPro: false,
+    expiresAt: null,
+    phone: null,
+    planType: null,
+  });
+  const [proModalOpen, setProModalOpen] = useState(false);
+  const [proModalInitialView, setProModalInitialView] = useState<
+    'upgrade' | 'access'
+  >('upgrade');
   const [routeState, setRouteState] = useState<{
     destId: string;
     coords: [number, number][];
@@ -222,10 +235,12 @@ export function JamFreeApp() {
     }
 
     if (Notification.permission === 'denied') {
-      setPushStatus('denied');
-      setUpdateAlertsEnabled(false);
-      setJamAlertsEnabled(false);
-      return;
+      const timer = window.setTimeout(() => {
+        setPushStatus('denied');
+        setUpdateAlertsEnabled(false);
+        setJamAlertsEnabled(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
     let active = true;
@@ -254,8 +269,43 @@ export function JamFreeApp() {
     };
   }, [persistAlertPrefs]);
 
+  const openProModal = useCallback((view: 'upgrade' | 'access' = 'upgrade') => {
+    setProModalInitialView(view);
+    setProModalOpen(true);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/user/status', { cache: 'no-store' })
+      .then((res) => (res.ok ? (res.json() as Promise<ProStatusState>) : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setProStatus(data);
+        if (data.recoveryCode) {
+          setProModalInitialView('upgrade');
+          setProModalOpen(true);
+        }
+      })
+      .catch(() => {});
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('payment') === 'success') {
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleToggleAlertPreference = useCallback(
     async (kind: 'update' | 'jam') => {
+      if (kind === 'jam' && !jamAlertsEnabled && !proStatus.isPro) {
+        openProModal('upgrade');
+        return;
+      }
       const nextUpdate =
         kind === 'update' ? !updateAlertsEnabled : updateAlertsEnabled;
       const nextJam = kind === 'jam' ? !jamAlertsEnabled : jamAlertsEnabled;
@@ -368,7 +418,7 @@ export function JamFreeApp() {
         );
       }
     },
-    [jamAlertsEnabled, persistAlertPrefs, updateAlertsEnabled]
+    [jamAlertsEnabled, openProModal, persistAlertPrefs, proStatus.isPro, updateAlertsEnabled]
   );
 
   const formatUpdatedLabel = useCallback((timestampMs: number | null) => {
@@ -478,10 +528,20 @@ export function JamFreeApp() {
     const destLng = destination.lng;
 
     const loadRoute = async () => {
+      const fetchWithTimeout = async (url: string, ms: number) => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), ms);
+        try {
+          return await fetch(url, { signal: controller.signal });
+        } finally {
+          window.clearTimeout(timer);
+        }
+      };
+
       try {
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `/api/route?fromLat=${originLat}&fromLng=${originLng}&toLat=${destLat}&toLng=${destLng}`,
-          { signal: AbortSignal.timeout(9000) }
+          9000
         );
         if (res.ok && active) {
           const data = (await res.json()) as {
@@ -518,9 +578,9 @@ export function JamFreeApp() {
 
       if (active && typeof navigator !== 'undefined' && navigator.onLine) {
         try {
-          const directRes = await fetch(
+          const directRes = await fetchWithTimeout(
             `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson&alternatives=true`,
-            { signal: AbortSignal.timeout(8000) }
+            8000
           );
           if (directRes.ok && active) {
             const osrmData = (await directRes.json()) as {
@@ -1166,7 +1226,15 @@ export function JamFreeApp() {
 
           <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#171c25] px-3 py-2.5">
             <div>
-              <p className="text-xs font-medium text-white">Jam Alerts</p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-medium text-white">
+                  Rush-Hour Jam Alerts
+                </p>
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                  <Crown className="h-2.5 w-2.5" />
+                  Pro
+                </span>
+              </div>
               <p className="text-[11px] text-[#9ca3af]">
                 Notify about major Kampala road jams &amp; bypasses
               </p>
@@ -1176,12 +1244,16 @@ export function JamFreeApp() {
               onClick={() => void handleToggleAlertPreference('jam')}
               disabled={pushStatus === 'subscribing'}
               className={`min-h-[34px] rounded-full px-3.5 text-xs font-semibold transition ${
-                jamAlertsEnabled
+                jamAlertsEnabled && proStatus.isPro
                   ? 'bg-[#22c55e] text-[#090b0e]'
                   : 'border border-white/10 bg-[#0d1117] text-[#9ca3af]'
               }`}
             >
-              {jamAlertsEnabled ? 'On' : 'Off'}
+              {jamAlertsEnabled && proStatus.isPro
+                ? 'On'
+                : proStatus.isPro
+                  ? 'Off'
+                  : 'Unlock'}
             </button>
           </div>
         </div>
@@ -1196,6 +1268,34 @@ export function JamFreeApp() {
           </p>
         )}
       </div>
+
+      {/* JamFree Pro Account Card */}
+      <div className="rounded-2xl border border-amber-400/25 bg-[#11151c] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
+              <Crown className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                {proStatus.isPro ? 'JamFree Pro Active' : 'JamFree Pro'}
+              </h2>
+              <p className="text-xs text-[#9ca3af]">
+                {proStatus.isPro && proStatus.expiresAt
+                  ? `${proStatus.phone} • Valid until ${new Date(proStatus.expiresAt).toLocaleDateString()}`
+                  : 'Ad-free maps, live jam causes & smart detours'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => openProModal(proStatus.isPro ? 'access' : 'upgrade')}
+            className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-amber-300"
+          >
+            {proStatus.isPro ? 'Account' : 'Go Pro'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 
@@ -1209,7 +1309,7 @@ export function JamFreeApp() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search road, junction, or cause…"
-            className="min-h-[40px] w-full rounded-xl border border-white/10 bg-[#11151c] pl-9 pr-3 text-xs text-white placeholder:text-[#6b7280] focus:border-[#22c55e]/60 focus:outline-none"
+            className="min-h-[40px] w-full touch-manipulation rounded-xl border border-white/10 bg-[#11151c] pl-9 pr-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e]/60 focus:outline-none"
           />
         </div>
       </div>
@@ -1256,6 +1356,8 @@ export function JamFreeApp() {
                     ? formatDistance(distKm)
                     : null
                 }
+                isPro={proStatus.isPro}
+                onOpenProModal={() => openProModal('upgrade')}
                 onSelect={(c) => setSelectedId(c.id)}
                 onFocusBypass={handleFocusCorridor}
               />
@@ -1343,6 +1445,26 @@ export function JamFreeApp() {
               </span>
             </motion.button>
           )}
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            onClick={() => openProModal(proStatus.isPro ? 'access' : 'upgrade')}
+            aria-label={
+              proStatus.isPro ? 'JamFree Pro active' : 'Upgrade to JamFree Pro'
+            }
+            {...glassHandlers}
+            className={`liquid-glass-pill liquid-glass-interactive flex min-h-[36px] shrink-0 items-center gap-1 px-2.5 py-1.5 text-xs font-bold transition sm:min-h-[38px] sm:px-3 ${
+              proStatus.isPro
+                ? '!border-amber-400/50 !bg-amber-500/20 !text-amber-300'
+                : '!border-amber-400/40 !bg-amber-400/15 !text-amber-300 hover:!bg-amber-400/25'
+            }`}
+          >
+            <Crown className="relative z-10 h-3.5 w-3.5 shrink-0" />
+            <span className="relative z-10 whitespace-nowrap">
+              {proStatus.isPro ? 'Pro' : 'Go Pro'}
+            </span>
+          </motion.button>
 
           <motion.button
             type="button"
@@ -1466,7 +1588,10 @@ export function JamFreeApp() {
                     locating={location.state === 'locating'}
                     locationError={location.errorMessage}
                     destination={destination}
-                    routeOrigin={routeAnalysis?.origin ?? null}
+                    routeOrigin={
+                      routeAnalysis?.origin ??
+                      location.coords ?? { lat: 0.3476, lng: 32.5825 }
+                    }
                     routeCoordinates={liveRouteCoordinates}
                     alternativeRoutes={alternativeRouteCoordinates}
                     followUser={driverAudio.enabled}
@@ -1509,6 +1634,8 @@ export function JamFreeApp() {
                   onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
                   routeOfflineError={routeOfflineError}
                   compact
+                  isPro={proStatus.isPro}
+                  onOpenProModal={() => openProModal('upgrade')}
                 />
                 {renderLocationTrafficCard(true)}
                 <RoadsOverview corridors={corridors} compact />
@@ -1527,7 +1654,10 @@ export function JamFreeApp() {
                     locating={location.state === 'locating'}
                     locationError={location.errorMessage}
                     destination={destination}
-                    routeOrigin={routeAnalysis?.origin ?? null}
+                    routeOrigin={
+                      routeAnalysis?.origin ??
+                      location.coords ?? { lat: 0.3476, lng: 32.5825 }
+                    }
                     routeCoordinates={liveRouteCoordinates}
                     alternativeRoutes={alternativeRouteCoordinates}
                     followUser={driverAudio.enabled}
@@ -1570,6 +1700,8 @@ export function JamFreeApp() {
                     manualStartSpots={KAMPALA_DEMO_SPOTS}
                     onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
                     routeOfflineError={routeOfflineError}
+                    isPro={proStatus.isPro}
+                    onOpenProModal={() => openProModal('upgrade')}
                   />
                   {renderLocationTrafficCard(false)}
                   <RoadsOverview corridors={corridors} />
@@ -1634,6 +1766,12 @@ export function JamFreeApp() {
         )}
       </main>
 
+      {/* Automated Ad Banner (Free users only; hidden when isPro === true) */}
+      <AdBanner
+        isPro={proStatus.isPro}
+        onOpenProModal={() => openProModal('upgrade')}
+      />
+
       {/* Mobile Bottom Navigation Bar (< 1024px) — Floating pill positioned close to bottom edge */}
       <div className="z-20 mx-3 mb-2 mt-1 shrink-0 lg:hidden">
         <LiquidGlassSegmentedBar
@@ -1654,6 +1792,20 @@ export function JamFreeApp() {
           ]}
         />
       </div>
+
+      {proModalOpen && (
+        <ProUpgradeModal
+          key={`${proModalInitialView}-${proStatus.phone ?? 'anon'}`}
+          open={proModalOpen}
+          initialView={proModalInitialView}
+          proStatus={proStatus}
+          onClose={() => setProModalOpen(false)}
+          onStatusUpdated={(next) => {
+            setProStatus(next);
+            void fetchCorridors(false);
+          }}
+        />
+      )}
     </div>
   );
 }

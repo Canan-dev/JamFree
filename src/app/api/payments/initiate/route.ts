@@ -1,0 +1,198 @@
+import crypto from 'node:crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  clearAuthFailures,
+  getSessionPhone,
+  getUserRecord,
+  hashSecret,
+  isAuthRateLimited,
+  isValidPin,
+  normalizeUgandaPhone,
+  orderRedisKey,
+  PendingOrderRecord,
+  PRO_PLANS,
+  ProPlanId,
+  recordAuthFailure,
+  setSessionCookie,
+  verifySecret,
+} from '@/lib/pro-auth';
+import { redisSetJson } from '@/lib/redis';
+import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
+
+const ORDER_TTL_SECONDS = 2 * 60 * 60;
+
+export async function POST(req: NextRequest) {
+  const apiKey = process.env.NARDOPAY_API_KEY?.trim();
+  if (!apiKey) {
+    return NextResponse.json(
+      { error: 'NardoPay payments are not configured on the server yet.' },
+      { status: 503 }
+    );
+  }
+
+  const parsed = await parseJsonBodyWithLimit<{
+    phone?: unknown;
+    pin?: unknown;
+    plan?: unknown;
+  }>(req);
+
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { error: parsed.error },
+      { status: parsed.status }
+    );
+  }
+
+  const rawPhone =
+    typeof parsed.data.phone === 'string' ? parsed.data.phone : '';
+  const rawPin = typeof parsed.data.pin === 'string' ? parsed.data.pin : '';
+  const rawPlan = typeof parsed.data.plan === 'string' ? parsed.data.plan : '';
+
+  const phone = normalizeUgandaPhone(rawPhone);
+  if (!phone) {
+    return NextResponse.json(
+      { error: 'Enter a valid Ugandan phone number (e.g. +256772123456 or 0772123456).' },
+      { status: 400 }
+    );
+  }
+
+  if (!isValidPin(rawPin)) {
+    return NextResponse.json(
+      { error: 'Create a 4-digit Security PIN to protect your Pro pass.' },
+      { status: 400 }
+    );
+  }
+
+  if (rawPlan !== 'daily' && rawPlan !== 'weekly' && rawPlan !== 'monthly') {
+    return NextResponse.json(
+      { error: 'Select a valid pass: daily, weekly, or monthly.' },
+      { status: 400 }
+    );
+  }
+
+  const plan = rawPlan as ProPlanId;
+  const planConfig = PRO_PLANS[plan];
+  const ip = getClientIp(req);
+
+  const existingUser = await getUserRecord(phone);
+  let pinHash: string;
+
+  if (existingUser) {
+    const sessionPhone = getSessionPhone(req);
+    if (sessionPhone !== phone) {
+      if (await isAuthRateLimited(phone, ip)) {
+        return NextResponse.json(
+          { error: 'Too many failed PIN attempts. Please wait 15 minutes or use your Recovery Code.' },
+          { status: 429 }
+        );
+      }
+      const pinMatches = await verifySecret(rawPin.trim(), existingUser.pinHash);
+      if (!pinMatches) {
+        await recordAuthFailure(phone, ip);
+        return NextResponse.json(
+          { error: 'This phone number already has a JamFree account. Enter your existing 4-digit PIN.' },
+          { status: 401 }
+        );
+      }
+      await clearAuthFailures(phone, ip);
+    }
+    pinHash = existingUser.pinHash;
+  } else {
+    pinHash = await hashSecret(rawPin.trim());
+  }
+
+  const orderId = `jf_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+  const pendingOrder: PendingOrderRecord = {
+    orderId,
+    phone,
+    pinHash,
+    plan,
+    amountUgx: planConfig.amountUgx,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+
+  await redisSetJson(orderRedisKey(orderId), pendingOrder, ORDER_TTL_SECONDS);
+
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://jamfree.vercel.app'
+  ).replace(/\/+$/, '');
+  const nardoEndpoint =
+    process.env.NARDOPAY_API_URL?.trim() ||
+    'https://api.nardopay.com/v1/payment-links';
+
+  try {
+    const nardoRes = await fetch(nardoEndpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        amount: planConfig.amountUgx,
+        currency: 'UGX',
+        title: `JamFree Pro — ${planConfig.name}`,
+        description: `JamFree Pro (${planConfig.subtitle}) for ${phone}`,
+        customer_phone: phone,
+        metadata: {
+          orderId,
+          phone,
+          plan,
+        },
+        webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
+        redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
+        success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
+      }),
+    });
+
+    const nardoData = (await nardoRes.json().catch(() => ({}))) as {
+      checkout_url?: string;
+      url?: string;
+      payment_url?: string;
+      link?: string;
+      data?: {
+        checkout_url?: string;
+        url?: string;
+        payment_url?: string;
+        link?: string;
+      };
+      message?: string;
+      error?: string;
+    };
+
+    const checkoutUrl =
+      nardoData.checkout_url ||
+      nardoData.url ||
+      nardoData.payment_url ||
+      nardoData.link ||
+      nardoData.data?.checkout_url ||
+      nardoData.data?.url ||
+      nardoData.data?.payment_url ||
+      nardoData.data?.link;
+
+    if (!nardoRes.ok || !checkoutUrl) {
+      return NextResponse.json(
+        {
+          error:
+            nardoData.message ||
+            nardoData.error ||
+            'Unable to create NardoPay payment link right now.',
+        },
+        { status: 502 }
+      );
+    }
+
+    const res = NextResponse.json({
+      checkout_url: checkoutUrl,
+      orderId,
+    });
+    setSessionCookie(res, phone);
+    return res;
+  } catch {
+    return NextResponse.json(
+      { error: 'Payment gateway unreachable. Please try again.' },
+      { status: 502 }
+    );
+  }
+}

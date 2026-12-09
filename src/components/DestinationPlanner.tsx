@@ -3,7 +3,9 @@
 import {
   CheckCircle2,
   Clock,
+  Crown,
   Flag,
+  Lock,
   MapPin,
   Navigation,
   Route,
@@ -48,6 +50,8 @@ interface DestinationPlannerProps {
   onManualRoadSelect?: (spot: { label: string; lat: number; lng: number }) => void;
   routeOfflineError?: string | null;
   compact?: boolean;
+  isPro?: boolean;
+  onOpenProModal?: () => void;
 }
 
 const QUICK_SPOTS: PlaceSuggestion[] = [
@@ -74,6 +78,8 @@ export function DestinationPlanner({
   onManualRoadSelect,
   routeOfflineError = null,
   compact = false,
+  isPro = false,
+  onOpenProModal,
 }: DestinationPlannerProps) {
   const [searchText, setSearchText] = useState('');
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -190,7 +196,7 @@ export function DestinationPlanner({
               ? `Going to ${destination.name} — search another…`
               : 'Enter destination (e.g. Nakawa, Clock Tower, Acacia Mall)…'
           }
-          className="min-h-[38px] w-full rounded-xl border border-white/10 bg-[#090b0e] pl-8 pr-3 text-xs text-white placeholder:text-[#6b7280] focus:border-[#22c55e]/60 focus:outline-none"
+          className="min-h-[40px] w-full touch-manipulation rounded-xl border border-white/10 bg-[#090b0e] pl-8 pr-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e]/60 focus:outline-none"
         />
 
         {openDropdown && (
@@ -382,8 +388,37 @@ export function DestinationPlanner({
                 );
               })()}
 
-              {/* Alternative Roads with Lower Jam or No Jam */}
-              {analysis.hasJam && analysis.alternativeRoads.length > 0 && (
+              {/* Alternative Roads with Lower Jam or No Jam (Pro Feature) */}
+              {analysis.hasJam && !isPro && (
+                <div className="flex items-center justify-between gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        <Crown className="h-3 w-3" />
+                        Pro
+                      </span>
+                      <span className="text-xs font-semibold text-white">
+                        Smart Detours &amp; Fastest Bypasses
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#d1d5db]">
+                      Unlock clear bypass roads to skip the jam and save minutes on this trip.
+                    </p>
+                  </div>
+                  {onOpenProModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenProModal}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-[#090b0e] transition hover:bg-amber-300"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Go Pro</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {isPro && analysis.hasJam && analysis.alternativeRoads.length > 0 && (
                 <div className="rounded-xl border border-[#22c55e]/25 bg-[#16a34a]/10 p-2.5">
                   <div className="mb-1.5 flex items-center justify-between">
                     <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#4ade80]">

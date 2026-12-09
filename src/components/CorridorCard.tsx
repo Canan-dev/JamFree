@@ -4,7 +4,9 @@ import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
   ChevronRight,
+  Crown,
   GitBranch,
+  Lock,
   MapPin,
   Share2,
 } from 'lucide-react';
@@ -26,6 +28,8 @@ interface CorridorCardProps {
   index: number;
   isSelected: boolean;
   distanceLabel?: string | null;
+  isPro?: boolean;
+  onOpenProModal?: () => void;
   onSelect: (corridor: Corridor) => void;
   onFocusBypass: (corridorId: string) => void;
 }
@@ -36,6 +40,8 @@ export function CorridorCard({
   index,
   isSelected,
   distanceLabel,
+  isPro = false,
+  onOpenProModal,
   onSelect,
   onFocusBypass,
 }: CorridorCardProps) {
@@ -106,7 +112,34 @@ export function CorridorCard({
         </div>
       </div>
 
-      {(corridor.cause || corridor.causeReason) &&
+      {needsBypass && !isPro && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-2.5 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+              <Crown className="h-3 w-3" />
+              Pro
+            </span>
+            <span className="truncate text-[11px] text-amber-100/90">
+              Live jam cause &amp; fastest bypass locked
+            </span>
+          </div>
+          {onOpenProModal && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenProModal();
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-bold text-[#090b0e] transition hover:bg-amber-300"
+            >
+              <Lock className="h-3 w-3" />
+              <span>Unlock</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {isPro && (corridor.cause || corridor.causeReason) &&
         (() => {
           const causeMeta =
             corridor.status === 'clear'
@@ -137,7 +170,7 @@ export function CorridorCard({
           );
         })()}
 
-      {needsBypass && corridor.bypasses.length > 0 && (
+      {isPro && needsBypass && corridor.bypasses.length > 0 && (
         <div className="mt-2.5 rounded-xl border border-[#22c55e]/20 bg-[#16a34a]/10 p-2.5">
           <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#4ade80]">
             <GitBranch className="h-3.5 w-3.5" />
