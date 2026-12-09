@@ -7,9 +7,13 @@ import {
   ArrowRight,
   ArrowUpCircle,
   Bell,
+  Bookmark,
   CheckCircle2,
+  Copy,
   Crown,
   LocateFixed,
+  Lock,
+  LogOut,
   Map as MapIcon,
   MapPin,
   Navigation,
@@ -18,6 +22,7 @@ import {
   Search,
   Settings as SettingsIcon,
   Share,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -107,6 +112,34 @@ export function JamFreeApp() {
   const [proModalInitialView, setProModalInitialView] = useState<
     'upgrade' | 'access'
   >('upgrade');
+  const [savedRecoveryCode, setSavedRecoveryCode] = useState<string | null>(
+    () => {
+      if (typeof window === 'undefined') return null;
+      try {
+        return window.localStorage.getItem('jamfree_recovery_code_v1');
+      } catch {
+        return null;
+      }
+    }
+  );
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [savedRoutes, setSavedRoutes] = useState<
+    Array<{
+      id: string;
+      name: string;
+      corridorId: string;
+      corridorName: string;
+      createdAt: string;
+    }>
+  >([]);
+  const [newRouteCorridorId, setNewRouteCorridorId] = useState('');
+  const [savingRoute, setSavingRoute] = useState(false);
+  const [tripStart, setTripStart] = useState<{
+    destId: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [nowMs, setNowMs] = useState<number | null>(null);
   const [routeState, setRouteState] = useState<{
     destId: string;
     coords: [number, number][];
@@ -277,6 +310,7 @@ export function JamFreeApp() {
   useEffect(() => {
     let active = true;
     let pollTimer: number | null = null;
+    const initTimer = window.setTimeout(() => setNowMs(Date.now()), 0);
 
     const checkStatus = async () => {
       try {
@@ -286,6 +320,15 @@ export function JamFreeApp() {
         if (!active) return false;
         setProStatus(data);
         if (data.recoveryCode) {
+          setSavedRecoveryCode(data.recoveryCode);
+          try {
+            window.localStorage.setItem(
+              'jamfree_recovery_code_v1',
+              data.recoveryCode
+            );
+          } catch {
+            // ignore
+          }
           setProModalInitialView('upgrade');
           setProModalOpen(true);
         }
@@ -320,6 +363,7 @@ export function JamFreeApp() {
 
     return () => {
       active = false;
+      window.clearTimeout(initTimer);
       if (pollTimer !== null) {
         window.clearInterval(pollTimer);
       }
@@ -698,20 +742,145 @@ export function JamFreeApp() {
     return analyzeLocationTraffic(location.coords, corridors);
   }, [location.coords, corridors]);
 
+  useEffect(() => {
+    if (!proStatus.isPro) {
+      return;
+    }
+    let active = true;
+    fetch('/api/user/routes', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { routes?: typeof savedRoutes } | null) => {
+        if (active && Array.isArray(data?.routes)) {
+          setSavedRoutes(data.routes);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [proStatus.isPro]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!destination || !location.coords) {
+        if (tripStart !== null) setTripStart(null);
+        return;
+      }
+      if (!tripStart || tripStart.destId !== destination.id) {
+        setTripStart({
+          destId: destination.id,
+          lat: location.coords.lat,
+          lng: location.coords.lng,
+        });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [destination, location.coords, tripStart]);
+
+  const handleSaveRushHourRoute = async () => {
+    if (!proStatus.isPro) {
+      openProModal('upgrade');
+      return;
+    }
+    const targetId = newRouteCorridorId || corridors[0]?.id;
+    const corridor = corridors.find((c) => c.id === targetId);
+    if (!corridor) return;
+    setSavingRoute(true);
+    try {
+      const res = await fetch('/api/user/routes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: `${corridor.name} (${corridor.segment})`,
+          corridorId: corridor.id,
+          corridorName: corridor.name,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { routes?: typeof savedRoutes };
+        if (Array.isArray(data.routes)) setSavedRoutes(data.routes);
+      }
+    } finally {
+      setSavingRoute(false);
+    }
+  };
+
+  const handleDeleteRushHourRoute = async (id: string) => {
+    try {
+      const res = await fetch(`/api/user/routes?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { routes?: typeof savedRoutes };
+        if (Array.isArray(data.routes)) setSavedRoutes(data.routes);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSignOutPro = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setProStatus({
+      isPro: false,
+      expiresAt: null,
+      phone: null,
+      planType: null,
+    });
+    setSavedRoutes([]);
+    void fetchCorridors(false);
+  };
+
+  const hasMoved60m = useMemo(() => {
+    if (!destination || !location.coords || !tripStart) return false;
+    if (tripStart.destId !== destination.id) return false;
+    return (
+      haversineKm(
+        tripStart.lat,
+        tripStart.lng,
+        location.coords.lat,
+        location.coords.lng
+      ) >= 0.06
+    );
+  }, [destination, location.coords, tripStart]);
+
   const routeAnalysis = useMemo(() => {
-    if (!destination) return null;
+    if (!destination) {
+      return null;
+    }
     return analyzeDestinationRoute(
       location.coords,
       destination,
       corridors,
       liveRouteCoordinates,
-      osrmDistanceKm
+      osrmDistanceKm,
+      hasMoved60m
     );
-  }, [location.coords, destination, corridors, liveRouteCoordinates, osrmDistanceKm]);
+  }, [
+    location.coords,
+    destination,
+    corridors,
+    liveRouteCoordinates,
+    osrmDistanceKm,
+    hasMoved60m,
+  ]);
 
-  const driverAudio = useDriverAudio(corridors, locationSummary, routeAnalysis);
+  const driverAudio = useDriverAudio(
+    corridors,
+    locationSummary,
+    routeAnalysis,
+    hasMoved60m
+  );
 
   const handleToggleDriverMode = () => {
+    if (!driverAudio.enabled && !proStatus.isPro) {
+      openProModal('upgrade');
+      return;
+    }
     if (!driverAudio.enabled && !location.coords) {
       location.requestLocation(true, true);
     }
@@ -719,6 +888,10 @@ export function JamFreeApp() {
   };
 
   const handleStartDriverMode = () => {
+    if (!proStatus.isPro) {
+      openProModal('upgrade');
+      return;
+    }
     if (!location.coords) {
       location.requestLocation(true, true);
     }
@@ -1297,30 +1470,84 @@ export function JamFreeApp() {
 
       {/* JamFree Pro Account Card */}
       <div className="rounded-2xl border border-amber-400/25 bg-[#11151c] p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
               <Crown className="h-4 w-4" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-white">
                 {proStatus.isPro ? 'JamFree Pro Active' : 'JamFree Pro'}
               </h2>
-              <p className="text-xs text-[#9ca3af]">
-                {proStatus.isPro && proStatus.expiresAt
-                  ? `${proStatus.phone} • Valid until ${new Date(proStatus.expiresAt).toLocaleDateString()}`
-                  : 'Ad-free maps, live jam causes & smart detours'}
-              </p>
+              {proStatus.isPro && proStatus.expiresAt ? (
+                <div className="mt-0.5 space-y-0.5 text-xs text-[#9ca3af]">
+                  <p className="font-medium text-white">{proStatus.phone}</p>
+                  <p>
+                    Expires {new Date(proStatus.expiresAt).toLocaleDateString()}
+                    {nowMs !== null
+                      ? ` • ${Math.max(
+                          1,
+                          Math.ceil(
+                            (new Date(proStatus.expiresAt).getTime() - nowMs) /
+                              (1000 * 60 * 60 * 24)
+                          )
+                        )} days left`
+                      : ''}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-[#9ca3af]">
+                  Ad-free maps, live jam causes &amp; smart detours
+                </p>
+              )}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => openProModal(proStatus.isPro ? 'access' : 'upgrade')}
-            className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-amber-300"
-          >
-            {proStatus.isPro ? 'Account' : 'Go Pro'}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openProModal(proStatus.isPro ? 'access' : 'upgrade')}
+              className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-amber-300"
+            >
+              {proStatus.isPro ? 'Extend' : 'Go Pro'}
+            </button>
+            {proStatus.isPro && (
+              <button
+                type="button"
+                onClick={() => void handleSignOutPro()}
+                aria-label="Sign out of JamFree Pro"
+                className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-[#d1d5db] transition hover:bg-white/10 hover:text-white"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {proStatus.isPro && savedRecoveryCode && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090b0e]/80 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
+                Backup Recovery Code
+              </p>
+              <code className="font-mono text-xs font-bold text-amber-300">
+                {savedRecoveryCode}
+              </code>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(savedRecoveryCode);
+                setCopiedRecovery(true);
+                window.setTimeout(() => setCopiedRecovery(false), 1800);
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/10"
+            >
+              <Copy className="h-3 w-3" />
+              <span>{copiedRecovery ? 'Copied!' : 'Copy'}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1510,7 +1737,9 @@ export function JamFreeApp() {
             ) : (
               <VolumeX className="relative z-10 h-4 w-4 opacity-75" />
             )}
-            <span className="relative z-10 hidden sm:inline">Driver Mode</span>
+            <span className="relative z-10 hidden sm:inline">
+              {proStatus.isPro ? 'Driver Mode' : 'Driver (Pro)'}
+            </span>
           </motion.button>
 
           <motion.button
@@ -1619,8 +1848,12 @@ export function JamFreeApp() {
                       location.coords ?? { lat: 0.3476, lng: 32.5825 }
                     }
                     routeCoordinates={liveRouteCoordinates}
-                    alternativeRoutes={alternativeRouteCoordinates}
+                    alternativeRoutes={
+                      proStatus.isPro ? alternativeRouteCoordinates : null
+                    }
                     followUser={driverAudio.enabled}
+                    isPro={proStatus.isPro}
+                    onOpenProModal={() => openProModal('upgrade')}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true, true)}
                     pickingLocation={pickingLocation}
@@ -1685,8 +1918,12 @@ export function JamFreeApp() {
                       location.coords ?? { lat: 0.3476, lng: 32.5825 }
                     }
                     routeCoordinates={liveRouteCoordinates}
-                    alternativeRoutes={alternativeRouteCoordinates}
+                    alternativeRoutes={
+                      proStatus.isPro ? alternativeRouteCoordinates : null
+                    }
                     followUser={driverAudio.enabled}
+                    isPro={proStatus.isPro}
+                    onOpenProModal={() => openProModal('upgrade')}
                     onSelectCorridor={(c) => setSelectedId(c.id)}
                     onRequestLocation={() => location.requestLocation(true, true)}
                     pickingLocation={pickingLocation}
@@ -1774,7 +2011,110 @@ export function JamFreeApp() {
 
         {activeTab === 'alerts' && (
           <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="mx-auto max-w-2xl space-y-3">
+            <div className="mx-auto max-w-2xl space-y-4">
+              {/* Saved Rush-Hour Routes (Pro) */}
+              <div className="rounded-2xl border border-amber-400/25 bg-[#11151c] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Bookmark className="h-4 w-4 text-amber-300" />
+                    <h2 className="text-sm font-semibold text-white">
+                      My Saved Rush-Hour Routes
+                    </h2>
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                      <Crown className="h-2.5 w-2.5" />
+                      Pro
+                    </span>
+                  </div>
+                </div>
+
+                {!proStatus.isPro ? (
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090b0e]/70 p-3">
+                    <p className="text-xs text-[#9ca3af]">
+                      Save your daily Kampala commute roads to watch live jams
+                      and get rush-hour alerts.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openProModal('upgrade')}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] hover:bg-amber-300"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>Go Pro</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex gap-2">
+                      <select
+                        value={newRouteCorridorId || corridors[0]?.id || ''}
+                        onChange={(e) => setNewRouteCorridorId(e.target.value)}
+                        className="min-h-[40px] flex-1 touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white focus:border-[#22c55e] focus:outline-none"
+                      >
+                        {corridors.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} — {c.segment}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={savingRoute || corridors.length === 0}
+                        onClick={() => void handleSaveRushHourRoute()}
+                        className="shrink-0 rounded-xl bg-[#22c55e] px-3.5 text-xs font-bold text-[#090b0e] transition hover:bg-[#16a34a] disabled:opacity-60"
+                      >
+                        {savingRoute ? 'Saving…' : 'Save Route'}
+                      </button>
+                    </div>
+
+                    {savedRoutes.length === 0 ? (
+                      <p className="text-xs text-[#9ca3af]">
+                        No saved daily routes yet. Pick a road above to monitor it.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {savedRoutes.map((rt) => {
+                          const live = corridorMap.get(rt.corridorId);
+                          const st = live
+                            ? STATUS_META[live.status]
+                            : STATUS_META.clear;
+                          return (
+                            <div
+                              key={rt.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090b0e]/80 px-3 py-2"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleFocusCorridor(rt.corridorId)}
+                                className="min-w-0 flex-1 text-left"
+                              >
+                                <p className="truncate text-xs font-semibold text-white">
+                                  {rt.name}
+                                </p>
+                              </button>
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${st.badgeClass}`}
+                              >
+                                {st.label}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleDeleteRushHourRoute(rt.id)
+                                }
+                                aria-label={`Remove ${rt.name}`}
+                                className="rounded-lg p-1 text-[#9ca3af] hover:bg-white/10 hover:text-rose-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-white">
                   Active Traffic Alerts ({alertCorridors.length})

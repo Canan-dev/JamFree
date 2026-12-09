@@ -2,8 +2,10 @@
 
 import {
   Compass,
+  Crown,
   Layers,
   LocateFixed,
+  Lock,
   Maximize2,
   Minimize2,
   Minus,
@@ -88,6 +90,8 @@ interface KampalaMapProps {
   onCancelPickLocation?: () => void;
   layoutKey?: string | boolean;
   compactControls?: boolean;
+  isPro?: boolean;
+  onOpenProModal?: () => void;
 }
 
 function buildCorridorsGeoJson(
@@ -238,6 +242,8 @@ export default function KampalaMap({
   onCancelPickLocation,
   layoutKey,
   compactControls = false,
+  isPro = false,
+  onOpenProModal,
 }: KampalaMapProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1413,35 +1419,56 @@ export default function KampalaMap({
               <X className="h-4 w-4" />
             </button>
           </div>
-          {(() => {
-            const causeMeta =
-              activeCardCorridor.status === 'clear'
-                ? CLEAR_CAUSE_META
-                : activeCardCorridor.cause
-                  ? CAUSE_META[activeCardCorridor.cause]
-                  : CAUSE_META['Rush Hour'];
-            return (
-              <div
-                className={`mt-2.5 rounded-xl border px-2.5 py-2 text-[11px] ${causeMeta.containerClass}`}
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${causeMeta.pillClass}`}
-                  >
-                    <span className={`h-1.5 w-1.5 rounded-full ${causeMeta.dotClass}`} />
-                    {activeCardCorridor.status === 'clear'
-                      ? 'No jam reported'
-                      : activeCardCorridor.cause ?? 'Congestion'}
-                  </span>
-                </div>
-                {activeCardCorridor.causeReason && (
-                  <p className="mt-1.5 leading-snug text-slate-300">
-                    {activeCardCorridor.causeReason}
-                  </p>
-                )}
+          {activeCardCorridor.status !== 'clear' && !isPro ? (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-2.5 py-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <span className="truncate text-[11px] font-medium text-amber-100">
+                  Live jam cause &amp; report locked
+                </span>
               </div>
-            );
-          })()}
+              {onOpenProModal && (
+                <button
+                  type="button"
+                  onClick={onOpenProModal}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-bold text-[#090b0e] transition hover:bg-amber-300"
+                >
+                  <Lock className="h-3 w-3" />
+                  <span>Go Pro</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            (() => {
+              const causeMeta =
+                activeCardCorridor.status === 'clear'
+                  ? CLEAR_CAUSE_META
+                  : activeCardCorridor.cause
+                    ? CAUSE_META[activeCardCorridor.cause]
+                    : CAUSE_META['Rush Hour'];
+              return (
+                <div
+                  className={`mt-2.5 rounded-xl border px-2.5 py-2 text-[11px] ${causeMeta.containerClass}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${causeMeta.pillClass}`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${causeMeta.dotClass}`} />
+                      {activeCardCorridor.status === 'clear'
+                        ? 'No jam reported'
+                        : activeCardCorridor.cause ?? 'Congestion'}
+                    </span>
+                  </div>
+                  {activeCardCorridor.causeReason && (
+                    <p className="mt-1.5 leading-snug text-slate-300">
+                      {activeCardCorridor.causeReason}
+                    </p>
+                  )}
+                </div>
+              );
+            })()
+          )}
         </div>
       )}
     </div>

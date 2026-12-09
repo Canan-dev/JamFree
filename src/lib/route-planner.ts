@@ -116,7 +116,8 @@ export function analyzeDestinationRoute(
   destination: DestinationPlace,
   corridors: Corridor[],
   routeCoordinates?: [number, number][] | null,
-  roadDistanceOverrideKm?: number | null
+  roadDistanceOverrideKm?: number | null,
+  hasMoved60m = true
 ): DestinationRouteAnalysis | null {
   if (corridors.length === 0) return null;
 
@@ -134,7 +135,7 @@ export function analyzeDestinationRoute(
     destination.lat,
     destination.lng
   );
-  const arrived = directDistanceKm <= 0.15;
+  const arrived = hasMoved60m ? directDistanceKm <= 0.035 : false;
   const roadDistanceKm = arrived
     ? 0
     : typeof roadDistanceOverrideKm === 'number' &&

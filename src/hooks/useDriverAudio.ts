@@ -23,11 +23,16 @@ const SPEED_RATE: Record<VoiceSpeed, number> = {
 export function buildDriverBriefing(
   corridors: Corridor[],
   locationSummary?: LocationTrafficSummary | null,
-  routeAnalysis?: DestinationRouteAnalysis | null
+  routeAnalysis?: DestinationRouteAnalysis | null,
+  hasMoved60m = true
 ): string {
   if (routeAnalysis) {
     if (routeAnalysis.arrived) {
       return `You have reached your destination, ${routeAnalysis.destination.name}. You have arrived!`;
+    }
+
+    if (!hasMoved60m) {
+      return `Route to ${routeAnalysis.destination.name} is ready. Estimated drive time is ${routeAnalysis.etaMinutes} minutes. Drive safely whenever you're ready to move.`;
     }
 
     const parts: string[] = [
@@ -205,7 +210,8 @@ function getSortedEnglishVoices(): SpeechSynthesisVoice[] {
 export function useDriverAudio(
   corridors: Corridor[],
   locationSummary?: LocationTrafficSummary | null,
-  routeAnalysis?: DestinationRouteAnalysis | null
+  routeAnalysis?: DestinationRouteAnalysis | null,
+  hasMoved60m = true
 ) {
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -248,8 +254,9 @@ export function useDriverAudio(
   }, [supported]);
 
   const briefingText = useMemo(
-    () => buildDriverBriefing(corridors, locationSummary, routeAnalysis),
-    [corridors, locationSummary, routeAnalysis]
+    () =>
+      buildDriverBriefing(corridors, locationSummary, routeAnalysis, hasMoved60m),
+    [corridors, locationSummary, routeAnalysis, hasMoved60m]
   );
 
   const stop = useCallback(() => {

@@ -368,17 +368,29 @@ export function DestinationPlanner({
                           <button
                             type="button"
                             onClick={
-                              driverModeEnabled
-                                ? onSpeakRouteUpdate
-                                : onStartDriverMode
+                              !isPro
+                                ? onOpenProModal
+                                : driverModeEnabled
+                                  ? onSpeakRouteUpdate
+                                  : onStartDriverMode
                             }
-                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#22c55e] px-2.5 py-1 text-[10px] font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
+                              isPro
+                                ? 'bg-[#22c55e] text-[#090b0e] hover:bg-[#16a34a]'
+                                : 'border border-amber-400/40 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25'
+                            }`}
                           >
-                            <Volume2 className="h-3 w-3" />
+                            {isPro ? (
+                              <Volume2 className="h-3 w-3" />
+                            ) : (
+                              <Crown className="h-3 w-3" />
+                            )}
                             <span>
-                              {driverModeEnabled
-                                ? 'Speak Progress'
-                                : 'Start Driver Mode'}
+                              {!isPro
+                                ? 'Driver Mode (Pro)'
+                                : driverModeEnabled
+                                  ? 'Speak Progress'
+                                  : 'Start Driver Mode'}
                             </span>
                           </button>
                         )}
