@@ -223,6 +223,7 @@ export default function KampalaMap({
   const shouldCenterOnUserRef = useRef(true);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFollowingUser, setIsFollowingUser] = useState(false);
   const [bearing, setBearing] = useState(0);
   const [satelliteMode, setSatelliteMode] = useState<'auto' | 'on' | 'off'>('auto');
   const [activeCardCorridorId, setActiveCardCorridorId] = useState<string | null>(
@@ -250,7 +251,13 @@ export default function KampalaMap({
   const routeCoordinatesRef = useRef(routeCoordinates);
   const alternativeRoutesRef = useRef(alternativeRoutes);
   const followUserRef = useRef(followUser);
+  const isFollowingUserRef = useRef(false);
   const lastFlownDestIdRef = useRef<string | null>(null);
+
+  const updateFollowingUser = useCallback((next: boolean) => {
+    isFollowingUserRef.current = next;
+    setIsFollowingUser(next);
+  }, []);
   const onSelectRef = useRef(onSelectCorridor);
   const pickingLocationRef = useRef(pickingLocation);
   const onPickLocationRef = useRef(onPickLocation);
@@ -319,6 +326,17 @@ export default function KampalaMap({
     map.on('rotate', () => {
       setBearing(Math.round(map.getBearing()));
     });
+
+    const handleUserMapGesture = (e: { originalEvent?: Event }) => {
+      if (!e.originalEvent) return;
+      shouldCenterOnUserRef.current = false;
+      if (isFollowingUserRef.current) {
+        updateFollowingUser(false);
+      }
+    };
+
+    map.on('dragstart', handleUserMapGesture);
+    map.on('zoomstart', handleUserMapGesture);
 
     // If the user manually drags or zooms the map, stop auto-centering on GPS updates
     map.on('dragstart', () => {
@@ -890,37 +908,37 @@ export default function KampalaMap({
 
     if (lastFlownDestIdRef.current !== destination.id) {
       lastFlownDestIdRef.current = destination.id;
-      if (followUserRef.current && userLocationRef.current) {
-        shouldCenterOnUserRef.current = true;
-        map.flyTo({
-          center: [userLocationRef.current.lng, userLocationRef.current.lat],
-          zoom: 15.8,
-          duration: 550,
-        });
+      const raf = window.requestAnimationFrame(() => updateFollowingUser(true));
+      if (routeOrigin) {
+        shouldCenterOnUserRef.current = false;
+        const bounds = new maplibregl.LngLatBounds(
+          [routeOrigin.lng, routeOrigin.lat],
+          [destination.lng, destination.lat]
+        );
+        bounds.extend([destination.lng, destination.lat]);
+        map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
       } else {
         shouldCenterOnUserRef.current = false;
-        if (routeOrigin) {
-          const bounds = new maplibregl.LngLatBounds(
-            [routeOrigin.lng, routeOrigin.lat],
-            [destination.lng, destination.lat]
-          );
-          bounds.extend([destination.lng, destination.lat]);
-          map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
-        } else {
-          map.flyTo({
-            center: [destination.lng, destination.lat],
-            zoom: 14.5,
-            duration: 550,
-          });
-        }
+        map.flyTo({
+          center: [destination.lng, destination.lat],
+          zoom: 14.5,
+          duration: 550,
+        });
       }
+      return () => window.cancelAnimationFrame(raf);
     }
-  }, [destination, routeOrigin, routeCoordinates, alternativeRoutes]);
+  }, [destination, routeOrigin, routeCoordinates, alternativeRoutes, updateFollowingUser]);
 
-  // Follow user in Driver Mode when followUser is enabled or location updates
+  // Enable auto-follow when Driver Mode turns on
   useEffect(() => {
     if (!followUser) return;
-    shouldCenterOnUserRef.current = true;
+    const raf = window.requestAnimationFrame(() => updateFollowingUser(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [followUser, updateFollowingUser]);
+
+  // Follow user ONLY while isFollowingUser is active
+  useEffect(() => {
+    if (!followUser || !isFollowingUserRef.current) return;
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current || !userLocation) return;
     map.easeTo({
@@ -1023,6 +1041,7 @@ export default function KampalaMap({
   const handleLocateClick = () => {
     locateRequestedAtRef.current = Date.now();
     shouldCenterOnUserRef.current = true;
+    updateFollowingUser(true);
     setShowLocError(true);
     // Only fly immediately if we already have a real (non-simulated) GPS fix;
     // otherwise wait for the fresh real GPS fix from onRequestLocation().
@@ -1053,7 +1072,7 @@ export default function KampalaMap({
       ref={wrapperRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-[950] h-[100dvh] w-screen overflow-hidden bg-[#141921]'
+          ? 'fixed inset-0 z-[950] h-[100dvh] min-h-[-webkit-fill-available] w-screen overflow-hidden bg-[#141921]'
           : 'relative h-full w-full overflow-hidden bg-[#141921]'
       }
     >
@@ -1063,7 +1082,10 @@ export default function KampalaMap({
       />
 
       {pickingLocation && (
-        <div className="liquid-glass-pill !absolute left-1/2 top-3 z-[420] flex -translate-x-1/2 items-center gap-2 px-3.5 py-1.5 text-xs font-semibold text-[#FFD60A]">
+        <div
+          className="liquid-glass-pill !absolute left-1/2 top-3 z-[420] flex -translate-x-1/2 items-center gap-2 px-3.5 py-1.5 text-xs font-semibold text-[#FFD60A]"
+          style={isFullscreen ? { top: 'calc(env(safe-area-inset-top) + 12px)' } : undefined}
+        >
           <span>Tap your exact spot on the map</span>
           {onCancelPickLocation && (
             <button
@@ -1078,7 +1100,10 @@ export default function KampalaMap({
       )}
 
       {/* Top-right floating Legend + Satellite + Fullscreen pills */}
-      <div className="absolute right-2.5 top-2.5 z-[400] flex items-center gap-2">
+      <div
+        className="absolute right-2.5 top-2.5 z-[400] flex items-center gap-2"
+        style={isFullscreen ? { top: 'calc(env(safe-area-inset-top) + 12px)' } : undefined}
+      >
         <div className="liquid-glass-pill pointer-events-none hidden items-center gap-2.5 px-3 py-1.5 text-[11px] font-medium sm:flex">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
@@ -1198,18 +1223,20 @@ export default function KampalaMap({
         </div>
       </div>
 
-      {/* Bottom-right GPS Locate button */}
+      {/* Bottom-right GPS Locate / Recenter button */}
       <LiquidGlassPillButton
         type="button"
         onClick={handleLocateClick}
-        aria-label="Use my location for traffic"
-        title="Center on my real GPS location"
+        aria-label="Use my location or recenter map"
+        title={isFollowingUser ? 'Following your live location' : 'Tap to recenter on my location'}
         className={`!absolute bottom-3 right-2.5 z-[400] flex h-10 w-10 items-center justify-center ${
-          userLocation && !userLocation.isSimulated
-            ? '!border-[#22c55e]/60 !text-[#4ade80]'
-            : locationError
-              ? '!border-amber-400/60 !text-amber-300'
-              : ''
+          !isFollowingUser && (userLocation || destination)
+            ? '!border-[#22c55e] !bg-[#22c55e]/25 !text-[#4ade80] shadow-[0_0_14px_rgba(34,197,94,0.45)] ring-2 ring-[#22c55e]/40'
+            : userLocation && !userLocation.isSimulated
+              ? '!border-[#22c55e]/60 !text-[#4ade80]'
+              : locationError
+                ? '!border-amber-400/60 !text-amber-300'
+                : ''
         }`}
       >
         <LocateFixed

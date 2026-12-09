@@ -75,6 +75,8 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   overscroll-behavior-y: contain;
+  min-height: 100dvh;
+  min-height: -webkit-fill-available;
 }
 
 /* Safe-area helpers for iOS */

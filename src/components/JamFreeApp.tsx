@@ -982,7 +982,7 @@ export function JamFreeApp() {
   );
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
+    <div className="flex h-[100dvh] min-h-[-webkit-fill-available] w-full flex-col overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
       <SplashScreen dataReady={!loading} />
 
       {/* Top Navigation Bar */}
@@ -1345,8 +1345,11 @@ export function JamFreeApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating iOS Camera-Style Liquid Glass Segmented Pill */}
-      <div className="z-20 mx-4 mb-[max(0.75rem,env(safe-area-inset-bottom))] mt-1.5 shrink-0 lg:hidden">
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Flush with iPhone safe-area-inset-bottom */}
+      <div
+        className="z-20 shrink-0 px-3 pt-1.5 lg:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
           fullWidth

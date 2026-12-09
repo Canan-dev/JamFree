@@ -59,7 +59,7 @@ export default function RootLayout({
         />
         <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
       </head>
-      <body className="h-[100dvh] overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
+      <body className="h-[100dvh] min-h-[-webkit-fill-available] overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
         <MotionProvider>
           <PwaRegistrar />
           {children}
