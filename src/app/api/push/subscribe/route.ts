@@ -9,6 +9,10 @@ interface SubscribePayload {
     p256dh?: unknown;
     auth?: unknown;
   };
+  preferences?: {
+    updateAlerts?: unknown;
+    jamAlerts?: unknown;
+  };
 }
 
 export async function GET() {
@@ -32,11 +36,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const preferences = {
+      updateAlerts:
+        typeof body.preferences?.updateAlerts === 'boolean'
+          ? body.preferences.updateAlerts
+          : true,
+      jamAlerts:
+        typeof body.preferences?.jamAlerts === 'boolean'
+          ? body.preferences.jamAlerts
+          : true,
+    };
+
     const result = await savePushSubscription({
       endpoint,
       expirationTime:
         typeof body.expirationTime === 'number' ? body.expirationTime : null,
       keys: { p256dh, auth },
+      preferences,
     });
 
     return NextResponse.json({

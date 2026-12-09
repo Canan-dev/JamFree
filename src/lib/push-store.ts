@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+export interface PushAlertPreferences {
+  updateAlerts: boolean;
+  jamAlerts: boolean;
+}
+
 export interface StoredPushSubscription {
   endpoint: string;
   expirationTime?: number | null;
@@ -8,6 +13,7 @@ export interface StoredPushSubscription {
     p256dh: string;
     auth: string;
   };
+  preferences?: PushAlertPreferences;
   createdAt: string;
 }
 
@@ -113,6 +119,7 @@ export async function savePushSubscription(
       p256dh: sub.keys.p256dh,
       auth: sub.keys.auth,
     },
+    preferences: sub.preferences ?? { updateAlerts: true, jamAlerts: true },
     createdAt: new Date().toISOString(),
   };
 

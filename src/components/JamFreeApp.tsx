@@ -91,6 +91,8 @@ export function JamFreeApp() {
   const [pushStatus, setPushStatus] = useState<
     'idle' | 'subscribing' | 'enabled' | 'denied' | 'unsupported' | 'error'
   >('idle');
+  const [updateAlertsEnabled, setUpdateAlertsEnabled] = useState(false);
+  const [jamAlertsEnabled, setJamAlertsEnabled] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [routeState, setRouteState] = useState<{
     destId: string;
@@ -174,6 +176,20 @@ export function JamFreeApp() {
     }
   }, []);
 
+  const persistAlertPrefs = useCallback(
+    (nextUpdate: boolean, nextJam: boolean) => {
+      try {
+        window.localStorage.setItem(
+          'jamfree_alert_prefs_v1',
+          JSON.stringify({ updateAlerts: nextUpdate, jamAlerts: nextJam })
+        );
+      } catch {
+        // ignore
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (
       typeof window === 'undefined' ||
@@ -183,22 +199,48 @@ export function JamFreeApp() {
     ) {
       return;
     }
+
+    let savedPrefs = { updateAlerts: true, jamAlerts: true };
+    try {
+      const raw = window.localStorage.getItem('jamfree_alert_prefs_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          updateAlerts?: boolean;
+          jamAlerts?: boolean;
+        };
+        savedPrefs = {
+          updateAlerts: parsed.updateAlerts !== false,
+          jamAlerts: parsed.jamAlerts !== false,
+        };
+      }
+    } catch {
+      // ignore
+    }
+
     if (Notification.permission === 'denied') {
       setPushStatus('denied');
+      setUpdateAlertsEnabled(false);
+      setJamAlertsEnabled(false);
       return;
     }
+
     let active = true;
-    navigator.serviceWorker
-      .getRegistration()
-      .then((reg) => reg?.pushManager.getSubscription())
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => {
-        if (active && sub) {
+        if (!active) return;
+        if (sub && Notification.permission === 'granted') {
           setPushStatus('enabled');
-          // Ensure existing subscription is synced to durable backend store
+          setUpdateAlertsEnabled(savedPrefs.updateAlerts);
+          setJamAlertsEnabled(savedPrefs.jamAlerts);
+          persistAlertPrefs(savedPrefs.updateAlerts, savedPrefs.jamAlerts);
           void fetch('/api/push/subscribe', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(sub.toJSON()),
+            body: JSON.stringify({
+              ...sub.toJSON(),
+              preferences: savedPrefs,
+            }),
           }).catch(() => {});
         }
       })
@@ -206,84 +248,124 @@ export function JamFreeApp() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [persistAlertPrefs]);
 
-  const handleEnablePushAlerts = useCallback(async () => {
-    if (
-      typeof window === 'undefined' ||
-      !('Notification' in window) ||
-      !('serviceWorker' in navigator) ||
-      !('PushManager' in window)
-    ) {
-      setPushStatus('unsupported');
-      setPushMessage(
-        'Push alerts on iPhone require adding JamFree to your Home Screen first (Share → Add to Home Screen).'
-      );
-      return;
-    }
+  const handleToggleAlertPreference = useCallback(
+    async (kind: 'update' | 'jam') => {
+      const nextUpdate =
+        kind === 'update' ? !updateAlertsEnabled : updateAlertsEnabled;
+      const nextJam = kind === 'jam' ? !jamAlertsEnabled : jamAlertsEnabled;
 
-    setPushStatus('subscribing');
-    setPushMessage(null);
+      if (!nextUpdate && !nextJam) {
+        setUpdateAlertsEnabled(false);
+        setJamAlertsEnabled(false);
+        persistAlertPrefs(false, false);
+        try {
+          const reg = await navigator.serviceWorker.ready;
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) {
+            await fetch('/api/push/subscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...sub.toJSON(),
+                preferences: { updateAlerts: false, jamAlerts: false },
+              }),
+            });
+          }
+        } catch {
+          // ignore
+        }
+        return;
+      }
 
-    try {
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        setPushStatus('denied');
+      if (
+        typeof window === 'undefined' ||
+        !('Notification' in window) ||
+        !('serviceWorker' in navigator) ||
+        !('PushManager' in window)
+      ) {
+        setPushStatus('unsupported');
         setPushMessage(
-          'Notifications were blocked. Enable them in your browser or iPhone Settings.'
+          'Push alerts on iPhone require adding JamFree to your Home Screen first (Share → Add to Home Screen).'
         );
         return;
       }
 
-      const reg =
-        (await navigator.serviceWorker.getRegistration()) ??
-        (await navigator.serviceWorker.register('/sw.js'));
-      await navigator.serviceWorker.ready;
+      setPushStatus('subscribing');
+      setPushMessage(null);
 
-      let subscription = await reg.pushManager.getSubscription();
-      if (!subscription) {
-        let publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
-        if (!publicKey) {
-          const keyRes = await fetch('/api/push/subscribe');
-          if (keyRes.ok) {
-            const keyData = (await keyRes.json()) as { publicKey?: string | null };
-            publicKey = keyData.publicKey ?? '';
-          }
-        }
-        if (!publicKey) {
-          setPushStatus('error');
-          setPushMessage('Push notifications are not configured on the server yet.');
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          setPushStatus('denied');
+          setUpdateAlertsEnabled(false);
+          setJamAlertsEnabled(false);
+          persistAlertPrefs(false, false);
+          setPushMessage(
+            'Notifications were blocked. Enable them in your browser or iPhone Settings.'
+          );
           return;
         }
-        subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey),
+
+        const reg = await navigator.serviceWorker.ready;
+        let subscription = await reg.pushManager.getSubscription();
+        if (!subscription) {
+          let publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
+          if (!publicKey) {
+            const keyRes = await fetch('/api/push/subscribe');
+            if (keyRes.ok) {
+              const keyData = (await keyRes.json()) as {
+                publicKey?: string | null;
+              };
+              publicKey = keyData.publicKey ?? '';
+            }
+          }
+          if (!publicKey) {
+            setPushStatus('error');
+            setPushMessage(
+              'Push notifications are not configured on the server yet.'
+            );
+            return;
+          }
+          subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey),
+          });
+        }
+
+        const prefs = { updateAlerts: nextUpdate, jamAlerts: nextJam };
+        const saveRes = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...subscription.toJSON(),
+            preferences: prefs,
+          }),
         });
-      }
 
-      const saveRes = await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(subscription.toJSON()),
-      });
+        if (!saveRes.ok) {
+          setPushStatus('error');
+          setPushMessage('Could not save push subscription. Please try again.');
+          return;
+        }
 
-      if (!saveRes.ok) {
+        setUpdateAlertsEnabled(nextUpdate);
+        setJamAlertsEnabled(nextJam);
+        persistAlertPrefs(nextUpdate, nextJam);
+        setPushStatus('enabled');
+        setPushMessage(
+          'Alert preferences saved! You will receive background push notifications even when JamFree is closed.'
+        );
+      } catch {
         setPushStatus('error');
-        setPushMessage('Could not save push subscription. Please try again.');
-        return;
+        setPushMessage(
+          'Unable to enable push alerts right now. Make sure JamFree is installed on your Home Screen.'
+        );
       }
-
-      setPushStatus('enabled');
-      setPushMessage(
-        'Update & Jam Alerts enabled! You will be notified when new JamFree updates deploy.'
-      );
-    } catch {
-      setPushStatus('error');
-      setPushMessage(
-        'Unable to enable push alerts right now. Make sure JamFree is installed on your Home Screen.'
-      );
-    }
-  }, []);
+    },
+    [jamAlertsEnabled, persistAlertPrefs, updateAlertsEnabled]
+  );
 
   const formatUpdatedLabel = useCallback((timestampMs: number | null) => {
     if (!timestampMs) return 'Updating…';
@@ -1056,23 +1138,48 @@ export function JamFreeApp() {
           />
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleEnablePushAlerts()}
-            disabled={pushStatus === 'subscribing'}
-            className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              pushStatus === 'enabled'
-                ? 'border border-[#22c55e]/50 bg-[#16a34a]/20 text-[#4ade80]'
-                : 'bg-[#0ea5e9] text-[#090b0e] hover:bg-[#38bdf8]'
-            }`}
-          >
-            {pushStatus === 'subscribing'
-              ? 'Enabling…'
-              : pushStatus === 'enabled'
-                ? 'Update & Jam Alerts Enabled ✓'
-                : 'Enable Update & Jam Alerts'}
-          </button>
+        <div className="mt-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#171c25] px-3 py-2.5">
+            <div>
+              <p className="text-xs font-medium text-white">Update Alerts</p>
+              <p className="text-[11px] text-[#9ca3af]">
+                Notify when a new version of JamFree is deployed
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleToggleAlertPreference('update')}
+              disabled={pushStatus === 'subscribing'}
+              className={`min-h-[34px] rounded-full px-3.5 text-xs font-semibold transition ${
+                updateAlertsEnabled
+                  ? 'bg-[#22c55e] text-[#090b0e]'
+                  : 'border border-white/10 bg-[#0d1117] text-[#9ca3af]'
+              }`}
+            >
+              {updateAlertsEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#171c25] px-3 py-2.5">
+            <div>
+              <p className="text-xs font-medium text-white">Jam Alerts</p>
+              <p className="text-[11px] text-[#9ca3af]">
+                Notify about major Kampala road jams &amp; bypasses
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleToggleAlertPreference('jam')}
+              disabled={pushStatus === 'subscribing'}
+              className={`min-h-[34px] rounded-full px-3.5 text-xs font-semibold transition ${
+                jamAlertsEnabled
+                  ? 'bg-[#22c55e] text-[#090b0e]'
+                  : 'border border-white/10 bg-[#0d1117] text-[#9ca3af]'
+              }`}
+            >
+              {jamAlertsEnabled ? 'On' : 'Off'}
+            </button>
+          </div>
         </div>
 
         {pushMessage && (
