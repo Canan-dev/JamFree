@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpCircle,
   Bell,
   CheckCircle2,
   LocateFixed,
@@ -25,6 +26,7 @@ import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
+import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
 import {
   analyzeLocationTraffic,
@@ -56,6 +58,7 @@ type AppTab = 'map' | 'roads' | 'alerts' | 'settings';
 type DirectionFilter = 'all' | Direction;
 
 export function JamFreeApp() {
+  const { updateAvailable, updating, applyUpdate } = usePwaUpdate();
   const [corridors, setCorridors] = useState<Corridor[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -894,13 +897,34 @@ export function JamFreeApp() {
           />
         </div>
 
-        {/* Right Controls: Live clock, Driver Mode, Refresh */}
+        {/* Right Controls: Live clock, Update, Driver Mode, Refresh */}
         <div className="flex items-center gap-2">
           <div className="hidden items-center gap-1.5 px-2 text-xs text-[var(--lg-text-muted)] xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             <span className="font-medium text-[var(--lg-text)]">Live</span>
             {clockLabel && <span>{clockLabel}</span>}
           </div>
+
+          {updateAvailable && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={applyUpdate}
+              disabled={updating}
+              aria-label="Update app to latest version"
+              {...glassHandlers}
+              className="liquid-glass-pill liquid-glass-interactive flex min-h-[38px] items-center gap-1.5 !border-[#38bdf8]/60 !bg-[#0ea5e9]/20 px-3 py-1.5 text-xs font-semibold text-[#bae6fd] shadow-[0_0_16px_rgba(56,189,248,0.35)] transition hover:!bg-[#0ea5e9]/30"
+            >
+              <ArrowUpCircle
+                className={`relative z-10 h-4 w-4 text-[#38bdf8] ${
+                  updating ? 'animate-spin' : 'animate-pulse'
+                }`}
+              />
+              <span className="relative z-10">{updating ? 'Updating…' : 'Update'}</span>
+            </motion.button>
+          )}
 
           <motion.button
             type="button"
