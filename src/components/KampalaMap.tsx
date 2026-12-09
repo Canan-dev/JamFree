@@ -599,19 +599,6 @@ export default function KampalaMap({
       map.on('mouseleave', 'jamfree-places-dots', () => {
         map.getCanvas().style.cursor = '';
       });
-      map.on('click', 'jamfree-places-dots', (e) => {
-        const props = e.features?.[0]?.properties as
-          | { name?: string; typeLabel?: string; color?: string }
-          | undefined;
-        if (props?.name) {
-          setActiveCardCorridorId(null);
-          setActivePlace({
-            name: props.name,
-            typeLabel: props.typeLabel ?? 'Building',
-            color: props.color ?? '#475569',
-          });
-        }
-      });
 
       map.addSource('jamfree-user', {
         type: 'geojson',
@@ -776,7 +763,23 @@ export default function KampalaMap({
             setActivePlace(null);
             setActiveCardCorridorId(found.id);
             onSelectRef.current(found);
+            return;
           }
+        }
+
+        const placeHits = map.queryRenderedFeatures(hitBox, {
+          layers: ['jamfree-places-dots'],
+        });
+        const placeProps = placeHits[0]?.properties as
+          | { name?: string; typeLabel?: string; color?: string }
+          | undefined;
+        if (placeProps?.name) {
+          setActiveCardCorridorId(null);
+          setActivePlace({
+            name: placeProps.name,
+            typeLabel: placeProps.typeLabel ?? 'Building',
+            color: placeProps.color ?? '#475569',
+          });
         }
       });
 

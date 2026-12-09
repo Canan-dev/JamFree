@@ -2,18 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const POLL_INTERVAL_MS = 180_000; // 3 minutes
+const POLL_INTERVAL_MS = 45_000; // 45 seconds
 
 export function usePwaUpdate() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [updating, setUpdating] = useState(false);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const reloadingRef = useRef(false);
+  const initialVersionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
-      return;
-    }
+    if (typeof window === 'undefined') return;
 
     let cancelled = false;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -21,7 +20,6 @@ export function usePwaUpdate() {
     const attachWorkerListeners = (reg: ServiceWorkerRegistration) => {
       registrationRef.current = reg;
 
-      // Immediately reveal Update button if a waiting SW already exists (critical for iOS standalone PWAs)
       if (reg.waiting) {
         setUpdateAvailable(true);
       }
@@ -50,7 +48,27 @@ export function usePwaUpdate() {
       };
     };
 
+    const checkServerVersion = async () => {
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch('/api/version', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { version?: string };
+        if (!data.version || cancelled) return;
+        if (initialVersionRef.current === null) {
+          initialVersionRef.current = data.version;
+        } else if (initialVersionRef.current !== data.version) {
+          setUpdateAvailable(true);
+        }
+      } catch {
+        // Ignore offline/network errors
+      }
+    };
+
     const checkForUpdates = async () => {
+      void checkServerVersion();
+
+      if (!('serviceWorker' in navigator)) return;
       try {
         const existing = await navigator.serviceWorker.getRegistration();
         if (cancelled) return;
@@ -70,7 +88,7 @@ export function usePwaUpdate() {
       }
     };
 
-    const handleVisibilityChange = () => {
+    const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         void checkForUpdates();
       }
@@ -82,8 +100,11 @@ export function usePwaUpdate() {
       window.location.reload();
     };
 
-    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+    }
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
 
     void checkForUpdates();
 
@@ -98,8 +119,11 @@ export function usePwaUpdate() {
       if (pollTimer !== null) {
         clearInterval(pollTimer);
       }
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+      }
     };
   }, []);
 
@@ -115,7 +139,6 @@ export function usePwaUpdate() {
 
       if (waiting) {
         waiting.postMessage({ type: 'SKIP_WAITING' });
-        // Safety fallback in case iOS Safari misses controllerchange
         window.setTimeout(() => {
           if (!reloadingRef.current) {
             reloadingRef.current = true;
@@ -125,7 +148,6 @@ export function usePwaUpdate() {
         return;
       }
 
-      // If waiting is null on iOS, clear caches and reload cleanly
       if (typeof caches !== 'undefined') {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));

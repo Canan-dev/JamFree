@@ -194,6 +194,12 @@ export function JamFreeApp() {
       .then((sub) => {
         if (active && sub) {
           setPushStatus('enabled');
+          // Ensure existing subscription is synced to durable backend store
+          void fetch('/api/push/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(sub.toJSON()),
+          }).catch(() => {});
         }
       })
       .catch(() => {});
@@ -1222,7 +1228,7 @@ export function JamFreeApp() {
                 }`}
               />
               <span className="relative z-10 whitespace-nowrap">
-                {updating ? 'Updating…' : 'Update'}
+                {updating ? 'Updating…' : 'Update App'}
               </span>
             </motion.button>
           )}
@@ -1517,12 +1523,8 @@ export function JamFreeApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Flush to bottom edge with safe-area fill */}
-      <nav
-        aria-label="Mobile bottom navigation"
-        className="liquid-glass-nav z-20 shrink-0 border-t border-white/10 bg-[#0d1117]/95 px-3 pt-2 lg:hidden"
-        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
-      >
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating pill positioned close to bottom edge */}
+      <div className="z-20 mx-3 mb-2 mt-1 shrink-0 lg:hidden">
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
           fullWidth
@@ -1540,7 +1542,7 @@ export function JamFreeApp() {
             { id: 'settings', label: 'Settings', icon: SettingsIcon },
           ]}
         />
-      </nav>
+      </div>
     </div>
   );
 }
