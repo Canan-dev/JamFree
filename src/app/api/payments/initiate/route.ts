@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
   ).replace(/\/+$/, '');
   const nardoEndpoint =
     process.env.NARDOPAY_API_URL?.trim() ||
-    'https://api.nardopay.com/v1/payment-links';
+    'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-payment-link-api';
 
   try {
     const nardoRes = await fetch(nardoEndpoint, {
@@ -130,56 +130,72 @@ export async function POST(req: NextRequest) {
         Accept: 'application/json',
       },
       body: JSON.stringify({
+        link_type: 'payment',
+        product_name: `JamFree Pro — ${planConfig.name}`,
+        amount_mode: 'fixed',
         amount: planConfig.amountUgx,
-        currency: 'UGX',
-        title: `JamFree Pro — ${planConfig.name}`,
         description: `JamFree Pro (${planConfig.subtitle}) for ${phone}`,
-        customer_phone: phone,
+        redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
+        webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
         metadata: {
           orderId,
           phone,
           plan,
         },
-        webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
-        redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
-        success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
       }),
     });
 
-    const nardoData = (await nardoRes.json().catch(() => ({}))) as {
-      checkout_url?: string;
+    const rawText = await nardoRes.text();
+    let nardoData: {
       url?: string;
+      checkout_url?: string;
       payment_url?: string;
       link?: string;
+      payment_link?: { url?: string; checkout_url?: string };
       data?: {
-        checkout_url?: string;
         url?: string;
+        checkout_url?: string;
         payment_url?: string;
         link?: string;
       };
       message?: string;
       error?: string;
-    };
+      details?: string;
+    } = {};
+    try {
+      nardoData = JSON.parse(rawText) as typeof nardoData;
+    } catch {
+      // Non-JSON error response
+    }
 
     const checkoutUrl =
-      nardoData.checkout_url ||
       nardoData.url ||
+      nardoData.checkout_url ||
       nardoData.payment_url ||
       nardoData.link ||
-      nardoData.data?.checkout_url ||
+      nardoData.payment_link?.url ||
+      nardoData.payment_link?.checkout_url ||
       nardoData.data?.url ||
+      nardoData.data?.checkout_url ||
       nardoData.data?.payment_url ||
       nardoData.data?.link;
 
     if (!nardoRes.ok || !checkoutUrl) {
+      console.error(
+        `NardoPay create-payment-link error (HTTP ${nardoRes.status}):`,
+        rawText
+      );
+      const specificError =
+        nardoData.error ||
+        nardoData.message ||
+        nardoData.details ||
+        (rawText && rawText.length < 300 ? rawText : '') ||
+        `NardoPay returned HTTP ${nardoRes.status}`;
       return NextResponse.json(
         {
-          error:
-            nardoData.message ||
-            nardoData.error ||
-            'Unable to create NardoPay payment link right now.',
+          error: specificError,
         },
-        { status: 502 }
+        { status: nardoRes.ok ? 502 : nardoRes.status }
       );
     }
 
@@ -189,7 +205,8 @@ export async function POST(req: NextRequest) {
     });
     setSessionCookie(res, phone);
     return res;
-  } catch {
+  } catch (err) {
+    console.error('NardoPay network error:', err);
     return NextResponse.json(
       { error: 'Payment gateway unreachable. Please try again.' },
       { status: 502 }
