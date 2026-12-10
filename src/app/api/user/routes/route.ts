@@ -2,18 +2,43 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRequestProStatus } from '@/lib/pro-auth';
 import { redisGetJson, redisSetJson } from '@/lib/redis';
-import { isValidCorridorId, parseJsonBodyWithLimit } from '@/lib/security';
+import {
+  isValidCorridorId,
+  isValidLatitude,
+  isValidLongitude,
+  parseJsonBodyWithLimit,
+} from '@/lib/security';
+import type { RoutePoint, SavedRushHourRoute } from '@/types/traffic';
 
-export interface SavedRushHourRoute {
-  id: string;
-  name: string;
-  corridorId: string;
-  corridorName: string;
-  createdAt: string;
-}
+export type { RoutePoint, SavedRushHourRoute };
 
 function savedRoutesKey(phone: string): string {
   return `user:${phone}:routes`;
+}
+
+function sanitizeRoutePoint(raw: unknown): RoutePoint | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const name =
+    typeof record.name === 'string'
+      ? record.name.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 80)
+      : '';
+  if (!name) return null;
+
+  const lat =
+    typeof record.lat === 'number' && isValidLatitude(record.lat)
+      ? Number(record.lat.toFixed(6))
+      : null;
+  const lng =
+    typeof record.lng === 'number' && isValidLongitude(record.lng)
+      ? Number(record.lng.toFixed(6))
+      : null;
+
+  return {
+    name,
+    lat: lat !== null && lng !== null ? lat : null,
+    lng: lat !== null && lng !== null ? lng : null,
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -40,6 +65,9 @@ export async function POST(req: NextRequest) {
   }
 
   const parsed = await parseJsonBodyWithLimit<{
+    origin?: unknown;
+    destination?: unknown;
+    label?: unknown;
     name?: unknown;
     corridorId?: unknown;
     corridorName?: unknown;
@@ -52,6 +80,38 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const origin = sanitizeRoutePoint(parsed.data.origin);
+  const destination = sanitizeRoutePoint(parsed.data.destination);
+
+  const existing =
+    (await redisGetJson<SavedRushHourRoute[]>(savedRoutesKey(phone))) ?? [];
+
+  if (origin && destination) {
+    const label = `${origin.name} → ${destination.name}`;
+    const normalizedLabel = label.toLowerCase();
+
+    if (
+      existing.some(
+        (r) => (r.label ?? r.name ?? '').toLowerCase() === normalizedLabel
+      )
+    ) {
+      return NextResponse.json({ routes: existing });
+    }
+
+    const nextRoute: SavedRushHourRoute = {
+      id: `rt_${crypto.randomBytes(4).toString('hex')}`,
+      label,
+      origin,
+      destination,
+      createdAt: new Date().toISOString(),
+    };
+
+    const updated = [nextRoute, ...existing].slice(0, 10);
+    await redisSetJson(savedRoutesKey(phone), updated);
+    return NextResponse.json({ routes: updated });
+  }
+
+  // Legacy corridor-based fallback
   const corridorId =
     typeof parsed.data.corridorId === 'string'
       ? parsed.data.corridorId.trim()
@@ -67,13 +127,10 @@ export async function POST(req: NextRequest) {
 
   if (!isValidCorridorId(corridorId)) {
     return NextResponse.json(
-      { error: 'Invalid corridor ID' },
+      { error: 'Please provide both a starting place and a destination.' },
       { status: 400 }
     );
   }
-
-  const existing =
-    (await redisGetJson<SavedRushHourRoute[]>(savedRoutesKey(phone))) ?? [];
 
   if (existing.some((r) => r.corridorId === corridorId)) {
     return NextResponse.json({ routes: existing });
@@ -81,6 +138,9 @@ export async function POST(req: NextRequest) {
 
   const nextRoute: SavedRushHourRoute = {
     id: `rt_${crypto.randomBytes(4).toString('hex')}`,
+    label: name,
+    origin: { name: corridorName || corridorId, lat: null, lng: null },
+    destination: { name: 'Destination', lat: null, lng: null },
     name,
     corridorId,
     corridorName: corridorName || corridorId,

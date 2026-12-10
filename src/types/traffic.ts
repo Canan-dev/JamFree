@@ -46,3 +46,21 @@ export const CAUSE_TAGS: CauseTag[] = [
 ];
 
 export const REPORT_EXPIRY_MINUTES = 45;
+
+export interface RoutePoint {
+  name: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface SavedRushHourRoute {
+  id: string;
+  label: string;
+  origin: RoutePoint;
+  destination: RoutePoint;
+  createdAt: string;
+  // Optional legacy fields for backward compatibility with older saved corridor routes
+  name?: string;
+  corridorId?: string;
+  corridorName?: string;
+}

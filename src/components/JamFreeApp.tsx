@@ -7,7 +7,6 @@ import {
   ArrowRight,
   ArrowUpCircle,
   Bell,
-  Bookmark,
   CheckCircle2,
   Copy,
   Crown,
@@ -22,7 +21,6 @@ import {
   Search,
   Settings as SettingsIcon,
   Share,
-  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -34,6 +32,7 @@ import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
+import { SavedRushHourRoutesCard } from '@/components/SavedRushHourRoutesCard';
 import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
@@ -53,7 +52,12 @@ import {
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { LiquidGlassSegmentedBar } from '@/components/LiquidGlassSegmentedBar';
 import { CAUSE_META, formatRelativeTime, STATUS_META } from '@/lib/status-styles';
-import { Corridor, Direction } from '@/types/traffic';
+import {
+  Corridor,
+  Direction,
+  RoutePoint,
+  SavedRushHourRoute,
+} from '@/types/traffic';
 
 const KampalaMap = dynamic(() => import('@/components/KampalaMap'), {
   ssr: false,
@@ -123,16 +127,7 @@ export function JamFreeApp() {
     }
   );
   const [copiedRecovery, setCopiedRecovery] = useState(false);
-  const [savedRoutes, setSavedRoutes] = useState<
-    Array<{
-      id: string;
-      name: string;
-      corridorId: string;
-      corridorName: string;
-      createdAt: string;
-    }>
-  >([]);
-  const [newRouteCorridorId, setNewRouteCorridorId] = useState('');
+  const [savedRoutes, setSavedRoutes] = useState<SavedRushHourRoute[]>([]);
   const [savingRoute, setSavingRoute] = useState(false);
   const [tripStart, setTripStart] = useState<{
     destId: string;
@@ -777,29 +772,29 @@ export function JamFreeApp() {
     return () => window.clearTimeout(timer);
   }, [destination, location.coords, tripStart]);
 
-  const handleSaveRushHourRoute = async () => {
+  const handleSaveRushHourRoute = async (payload: {
+    origin: RoutePoint;
+    destination: RoutePoint;
+  }): Promise<boolean> => {
     if (!proStatus.isPro) {
       openProModal('upgrade');
-      return;
+      return false;
     }
-    const targetId = newRouteCorridorId || corridors[0]?.id;
-    const corridor = corridors.find((c) => c.id === targetId);
-    if (!corridor) return;
     setSavingRoute(true);
     try {
       const res = await fetch('/api/user/routes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: `${corridor.name} (${corridor.segment})`,
-          corridorId: corridor.id,
-          corridorName: corridor.name,
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
-        const data = (await res.json()) as { routes?: typeof savedRoutes };
+        const data = (await res.json()) as { routes?: SavedRushHourRoute[] };
         if (Array.isArray(data.routes)) setSavedRoutes(data.routes);
+        return true;
       }
+      return false;
+    } catch {
+      return false;
     } finally {
       setSavingRoute(false);
     }
@@ -2013,107 +2008,19 @@ export function JamFreeApp() {
           <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
             <div className="mx-auto max-w-2xl space-y-4">
               {/* Saved Rush-Hour Routes (Pro) */}
-              <div className="rounded-2xl border border-amber-400/25 bg-[#11151c] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Bookmark className="h-4 w-4 text-amber-300" />
-                    <h2 className="text-sm font-semibold text-white">
-                      My Saved Rush-Hour Routes
-                    </h2>
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                      <Crown className="h-2.5 w-2.5" />
-                      Pro
-                    </span>
-                  </div>
-                </div>
-
-                {!proStatus.isPro ? (
-                  <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#090b0e]/70 p-3">
-                    <p className="text-xs text-[#9ca3af]">
-                      Save your daily Kampala commute roads to watch live jams
-                      and get rush-hour alerts.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => openProModal('upgrade')}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] hover:bg-amber-300"
-                    >
-                      <Lock className="h-3.5 w-3.5" />
-                      <span>Go Pro</span>
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-3 space-y-2.5">
-                    <div className="flex gap-2">
-                      <select
-                        value={newRouteCorridorId || corridors[0]?.id || ''}
-                        onChange={(e) => setNewRouteCorridorId(e.target.value)}
-                        className="min-h-[40px] flex-1 touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white focus:border-[#22c55e] focus:outline-none"
-                      >
-                        {corridors.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} — {c.segment}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        disabled={savingRoute || corridors.length === 0}
-                        onClick={() => void handleSaveRushHourRoute()}
-                        className="shrink-0 rounded-xl bg-[#22c55e] px-3.5 text-xs font-bold text-[#090b0e] transition hover:bg-[#16a34a] disabled:opacity-60"
-                      >
-                        {savingRoute ? 'Saving…' : 'Save Route'}
-                      </button>
-                    </div>
-
-                    {savedRoutes.length === 0 ? (
-                      <p className="text-xs text-[#9ca3af]">
-                        No saved daily routes yet. Pick a road above to monitor it.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5">
-                        {savedRoutes.map((rt) => {
-                          const live = corridorMap.get(rt.corridorId);
-                          const st = live
-                            ? STATUS_META[live.status]
-                            : STATUS_META.clear;
-                          return (
-                            <div
-                              key={rt.id}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090b0e]/80 px-3 py-2"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleFocusCorridor(rt.corridorId)}
-                                className="min-w-0 flex-1 text-left"
-                              >
-                                <p className="truncate text-xs font-semibold text-white">
-                                  {rt.name}
-                                </p>
-                              </button>
-                              <span
-                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${st.badgeClass}`}
-                              >
-                                {st.label}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleDeleteRushHourRoute(rt.id)
-                                }
-                                aria-label={`Remove ${rt.name}`}
-                                className="rounded-lg p-1 text-[#9ca3af] hover:bg-white/10 hover:text-rose-300"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <SavedRushHourRoutesCard
+                isPro={proStatus.isPro}
+                onOpenProModal={() => openProModal('upgrade')}
+                corridors={corridors}
+                userLocation={location.coords}
+                nearestLocationName={locationSummary?.nearest.corridor.name ?? null}
+                onRequestLocation={() => location.requestLocation(true, true)}
+                savedRoutes={savedRoutes}
+                savingRoute={savingRoute}
+                onSaveRoute={handleSaveRushHourRoute}
+                onDeleteRoute={handleDeleteRushHourRoute}
+                onFocusCorridor={handleFocusCorridor}
+              />
 
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-white">
