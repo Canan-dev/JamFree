@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { normalizeUgandanPhone } from '@/lib/phone';
+import { COUNTRY_DIAL_CODES, formatE164Phone } from '@/lib/phone';
 
 export type ProPlanId = 'daily' | 'weekly' | 'monthly';
 
@@ -65,6 +65,64 @@ const PASS_OPTIONS: Array<{
   },
 ];
 
+function PhoneField({
+  dialCode,
+  onDialCodeChange,
+  phone,
+  onPhoneChange,
+}: {
+  dialCode: string;
+  onDialCodeChange: (code: string) => void;
+  phone: string;
+  onPhoneChange: (val: string) => void;
+}) {
+  const previewE164 = formatE164Phone(dialCode, phone);
+
+  return (
+    <div>
+      <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
+        <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
+        <span>Phone Number (e.g. 0768939806)</span>
+      </label>
+      <div className="flex gap-2">
+        <select
+          aria-label="Country dial code"
+          value={dialCode}
+          onChange={(e) => onDialCodeChange(e.target.value)}
+          className="min-h-[44px] shrink-0 touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-2.5 text-base text-white focus:border-[#22c55e] focus:outline-none"
+        >
+          {COUNTRY_DIAL_CODES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.flag} {c.code}
+            </option>
+          ))}
+        </select>
+        <input
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel-national"
+          required
+          value={phone}
+          onChange={(e) => onPhoneChange(e.target.value)}
+          placeholder="0768 939 806"
+          className="min-h-[44px] min-w-0 flex-1 touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
+        />
+      </div>
+      {phone.trim().length > 0 && (
+        <p
+          className={`mt-1 text-[11px] ${
+            previewE164 ? 'text-[#4ade80]' : 'text-[#9ca3af]'
+          }`}
+        >
+          {previewE164
+            ? `Sending as: ${previewE164}`
+            : 'Enter your local number (10–15 digits total with country code)'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ProUpgradeModal({
   open,
   initialView = 'upgrade',
@@ -76,7 +134,13 @@ export function ProUpgradeModal({
     initialView
   );
   const [selectedPlan, setSelectedPlan] = useState<ProPlanId>('weekly');
-  const [phone, setPhone] = useState(proStatus.phone ?? '');
+  const [dialCode, setDialCode] = useState('+256');
+  const [phone, setPhone] = useState(() => {
+    if (!proStatus.phone) return '';
+    return proStatus.phone.startsWith('+256')
+      ? `0${proStatus.phone.slice(4)}`
+      : proStatus.phone;
+  });
   const [pin, setPin] = useState('');
   const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -92,9 +156,9 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    const normalizedPhone = normalizeUgandanPhone(phone);
-    if (!normalizedPhone) {
-      setError('Enter a valid Ugandan phone number (e.g. 0783 769 273).');
+    const e164Phone = formatE164Phone(dialCode, phone);
+    if (!e164Phone) {
+      setError('Enter a valid phone number (e.g. 0768 939 806).');
       return;
     }
     setSubmitting(true);
@@ -103,7 +167,8 @@ export function ProUpgradeModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: normalizedPhone,
+          phone: e164Phone,
+          dialCode,
           pin,
           plan: selectedPlan,
         }),
@@ -128,9 +193,9 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    const normalizedPhone = normalizeUgandanPhone(phone);
-    if (!normalizedPhone) {
-      setError('Enter a valid Ugandan phone number (e.g. 0783 769 273).');
+    const e164Phone = formatE164Phone(dialCode, phone);
+    if (!e164Phone) {
+      setError('Enter a valid phone number (e.g. 0768 939 806).');
       return;
     }
     setSubmitting(true);
@@ -139,7 +204,8 @@ export function ProUpgradeModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: normalizedPhone,
+          phone: e164Phone,
+          dialCode,
           pin,
           mode: 'login',
         }),
@@ -183,9 +249,9 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    const normalizedPhone = normalizeUgandanPhone(phone);
-    if (!normalizedPhone) {
-      setError('Enter a valid Ugandan phone number (e.g. 0783 769 273).');
+    const e164Phone = formatE164Phone(dialCode, phone);
+    if (!e164Phone) {
+      setError('Enter a valid phone number (e.g. 0768 939 806).');
       return;
     }
     setSubmitting(true);
@@ -194,7 +260,8 @@ export function ProUpgradeModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: normalizedPhone,
+          phone: e164Phone,
+          dialCode,
           recoveryCode: recoveryCodeInput,
           ...(resetPinMode && newPin ? { newPin } : {}),
         }),
@@ -414,22 +481,12 @@ export function ProUpgradeModal({
 
             {/* Phone + 4-Digit PIN */}
             <div className="space-y-3 rounded-2xl border border-white/10 bg-[#151b24] p-3.5">
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
-                  <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
-                  <span>Phone Number (e.g. 0783 769 273)</span>
-                </label>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="07XX XXX XXX"
-                  className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
-                />
-              </div>
+              <PhoneField
+                dialCode={dialCode}
+                onDialCodeChange={setDialCode}
+                phone={phone}
+                onPhoneChange={setPhone}
+              />
 
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
@@ -491,22 +548,12 @@ export function ProUpgradeModal({
 
         {view === 'access' && (
           <form onSubmit={(e) => void handleLogin(e)} className="mt-4 space-y-3.5">
-            <div>
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
-                <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
-                <span>Phone Number (e.g. 0783 769 273)</span>
-              </label>
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="07XX XXX XXX"
-                className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
-              />
-            </div>
+            <PhoneField
+              dialCode={dialCode}
+              onDialCodeChange={setDialCode}
+              phone={phone}
+              onPhoneChange={setPhone}
+            />
 
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
@@ -570,22 +617,12 @@ export function ProUpgradeModal({
             onSubmit={(e) => void handleRecover(e)}
             className="mt-4 space-y-3.5"
           >
-            <div>
-              <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
-                <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
-                <span>Phone Number (e.g. 0783 769 273)</span>
-              </label>
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="07XX XXX XXX"
-                className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
-              />
-            </div>
+            <PhoneField
+              dialCode={dialCode}
+              onDialCodeChange={setDialCode}
+              phone={phone}
+              onPhoneChange={setPhone}
+            />
 
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">

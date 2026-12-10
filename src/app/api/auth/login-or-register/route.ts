@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { formatE164Phone } from '@/lib/phone';
 import {
   clearAuthFailures,
   generateRecoveryCode,
@@ -7,7 +8,6 @@ import {
   isAuthRateLimited,
   isUserProActive,
   isValidPin,
-  normalizeUgandaPhone,
   ProUserRecord,
   recordAuthFailure,
   saveUserRecord,
@@ -19,6 +19,7 @@ import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
 export async function POST(req: NextRequest) {
   const parsed = await parseJsonBodyWithLimit<{
     phone?: unknown;
+    dialCode?: unknown;
     pin?: unknown;
     mode?: unknown;
   }>(req);
@@ -32,13 +33,17 @@ export async function POST(req: NextRequest) {
 
   const rawPhone =
     typeof parsed.data.phone === 'string' ? parsed.data.phone : '';
+  const dialCode =
+    typeof parsed.data.dialCode === 'string' && parsed.data.dialCode.trim()
+      ? parsed.data.dialCode.trim()
+      : '+256';
   const rawPin = typeof parsed.data.pin === 'string' ? parsed.data.pin : '';
   const mode = parsed.data.mode === 'login' ? 'login' : 'auto';
 
-  const phone = normalizeUgandaPhone(rawPhone);
+  const phone = formatE164Phone(dialCode, rawPhone);
   if (!phone) {
     return NextResponse.json(
-      { error: 'Enter a valid Ugandan phone number (e.g. +256772123456 or 0772123456).' },
+      { error: 'Enter a valid phone number (e.g. 0768 939 806).' },
       { status: 400 }
     );
   }
