@@ -59,11 +59,13 @@ export interface ProUserRecord {
 }
 
 export interface PendingOrderRecord {
-  orderId: string;
+  reference: string;
+  orderId?: string;
   phone: string;
   pinHash: string;
   plan: ProPlanId;
-  amountUgx: number;
+  amount: number;
+  amountUgx?: number;
   status: 'pending' | 'paid' | 'failed';
   createdAt: string;
 }

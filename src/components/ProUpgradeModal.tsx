@@ -5,13 +5,14 @@ import {
   Copy,
   Crown,
   KeyRound,
+  Loader2,
   Lock,
   ShieldCheck,
   Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { COUNTRY_DIAL_CODES, formatE164Phone } from '@/lib/phone';
 
 export type ProPlanId = 'daily' | 'weekly' | 'monthly';
@@ -146,9 +147,56 @@ export function ProUpgradeModal({
   const [newPin, setNewPin] = useState('');
   const [resetPinMode, setResetPinMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingReference, setPendingReference] = useState<string | null>(null);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const checkProStatusNow = useCallback(async (): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/user/status', { cache: 'no-store' });
+      if (!res.ok) return false;
+      const data = (await res.json()) as ProStatusState;
+      if (data.isPro) {
+        onStatusUpdated(data);
+        setPendingReference(null);
+        setPollTimedOut(false);
+        setSuccessMsg('JamFree Pro unlocked!');
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, [onStatusUpdated]);
+
+  useEffect(() => {
+    if (!open || !pendingReference || pollTimedOut) return;
+
+    let active = true;
+    let attempts = 0;
+    const maxAttempts = 60; // 3 minutes at 3s intervals
+
+    const timer = window.setInterval(() => {
+      if (!active) return;
+      attempts += 1;
+      void checkProStatusNow().then((unlocked) => {
+        if (!active) return;
+        if (unlocked) {
+          window.clearInterval(timer);
+        } else if (attempts >= maxAttempts) {
+          window.clearInterval(timer);
+          setPollTimedOut(true);
+        }
+      });
+    }, 3000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [open, pendingReference, pollTimedOut, checkProStatusNow]);
 
   if (!open) return null;
 
@@ -167,21 +215,23 @@ export function ProUpgradeModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone: e164Phone,
+          phone,
           dialCode,
           pin,
           plan: selectedPlan,
         }),
       });
       const data = (await res.json()) as {
-        checkout_url?: string;
+        ok?: boolean;
+        reference?: string;
         error?: string;
       };
-      if (!res.ok || !data.checkout_url) {
+      if (!res.ok || !data.ok || !data.reference) {
         setError(data.error || 'Could not start payment. Check your details.');
         return;
       }
-      window.location.href = data.checkout_url;
+      setPollTimedOut(false);
+      setPendingReference(data.reference);
     } catch {
       setError('Network error. Please check your connection and try again.');
     } finally {
@@ -414,7 +464,67 @@ export function ProUpgradeModal({
           </div>
         )}
 
-        {view === 'upgrade' && (
+        {view === 'upgrade' && pendingReference && (
+          <div className="mt-4 space-y-4 rounded-2xl border border-emerald-400/30 bg-[#151b24] p-5 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.25)]">
+              <Smartphone className="h-7 w-7 animate-pulse" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Check your phone!
+              </h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#d1d5db]">
+                Enter your MTN/Airtel Mobile Money PIN to unlock JamFree Pro...
+              </p>
+            </div>
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#090b0e] px-3.5 py-2 text-xs text-[#d1d5db]">
+              <span className="font-semibold text-white">
+                {formatE164Phone(dialCode, phone)}
+              </span>
+              <span className="text-[#6b7280]">•</span>
+              <span className="font-semibold text-amber-300">
+                {PASS_OPTIONS.find((p) => p.id === selectedPlan)?.price}
+              </span>
+            </div>
+            {!pollTimedOut ? (
+              <div className="flex items-center justify-center gap-2 text-xs font-medium text-emerald-300">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Waiting for Mobile Money confirmation…</span>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <p className="text-xs text-amber-200">
+                  Still waiting for confirmation. If you already entered your
+                  PIN, tap below to check again.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPollTimedOut(false);
+                    void checkProStatusNow();
+                  }}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-[#090b0e] transition hover:bg-emerald-400"
+                >
+                  Check Status Now
+                </button>
+              </div>
+            )}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingReference(null);
+                  setPollTimedOut(false);
+                }}
+                className="text-xs font-medium text-[#9ca3af] underline underline-offset-4 hover:text-white"
+              >
+                Cancel or change number
+              </button>
+            </div>
+          </div>
+        )}
+
+        {view === 'upgrade' && !pendingReference && (
           <form onSubmit={(e) => void handlePay(e)} className="mt-4 space-y-4">
             {/* Unlocked Features Preview */}
             <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[#151b24] p-3 text-[11px] text-[#d1d5db]">
@@ -513,8 +623,9 @@ export function ProUpgradeModal({
               </div>
             </div>
 
-            <p className="text-center text-[11px] font-medium text-amber-200/90">
-              On NardoPay checkout, make sure your number starts with +256
+            <p className="text-center text-[11px] font-medium text-emerald-200/90">
+              You&apos;ll receive an instant MTN MoMo or Airtel Money PIN prompt
+              on your phone.
             </p>
 
             <button
@@ -525,7 +636,7 @@ export function ProUpgradeModal({
               <ShieldCheck className="h-4 w-4" />
               <span>
                 {submitting
-                  ? 'Connecting to NardoPay…'
+                  ? 'Sending Mobile Money Prompt…'
                   : 'Pay with MTN MoMo / Airtel Money'}
               </span>
             </button>

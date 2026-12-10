@@ -15,125 +15,96 @@ import { redisGetJson, redisSet, redisSetJson, redisSetNx } from '@/lib/redis';
 
 const TX_REPLAY_TTL_SECONDS = 30 * 24 * 60 * 60;
 const RECOVERY_ONCE_TTL_SECONDS = 60 * 60;
+const MARZPAY_TRANSACTIONS_URL = 'https://wallet.wearemarz.com/api/v1/transactions';
 
-function verifyNardoSignature(
-  rawBody: string,
-  signatureHeader: string | null,
-  secret: string
-): boolean {
-  if (!signatureHeader) return false;
-  const cleanedSig = signatureHeader.trim().replace(/^sha256=/i, '');
-  if (!/^[0-9a-f]+$/i.test(cleanedSig)) return false;
+function verifyWebhookToken(token: string, secret: string): boolean {
+  if (!token || !secret) return false;
+  const tokenBuf = Buffer.from(token, 'utf8');
+  const secretBuf = Buffer.from(secret, 'utf8');
+  if (tokenBuf.length !== secretBuf.length) return false;
+  return crypto.timingSafeEqual(tokenBuf, secretBuf);
+}
 
-  const expectedHex = crypto
-    .createHmac('sha256', secret)
-    .update(rawBody, 'utf8')
-    .digest('hex');
+function asRecord(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
 
-  const sigBuf = Buffer.from(cleanedSig.toLowerCase(), 'utf8');
-  const expectedBuf = Buffer.from(expectedHex.toLowerCase(), 'utf8');
-  if (sigBuf.length !== expectedBuf.length) return false;
-  return crypto.timingSafeEqual(sigBuf, expectedBuf);
+function extractString(
+  sources: Array<Record<string, unknown> | null>,
+  keys: string[]
+): string {
+  for (const src of sources) {
+    if (!src) continue;
+    for (const key of keys) {
+      const val = src[key];
+      if (typeof val === 'string' && val.trim()) {
+        return val.trim();
+      }
+    }
+  }
+  return '';
+}
+
+function extractNumber(
+  sources: Array<Record<string, unknown> | null>,
+  keys: string[]
+): number {
+  for (const src of sources) {
+    if (!src) continue;
+    for (const key of keys) {
+      const val = src[key];
+      if (typeof val === 'number' && Number.isFinite(val)) return val;
+      if (typeof val === 'string' && val.trim()) {
+        const parsed = Number.parseFloat(val.trim());
+        if (Number.isFinite(parsed)) return parsed;
+      }
+    }
+  }
+  return NaN;
 }
 
 export async function POST(req: NextRequest) {
-  const webhookSecret = process.env.NARDOPAY_WEBHOOK_SECRET?.trim();
-  if (!webhookSecret) {
+  const webhookSecret = process.env.MARZPAY_WEBHOOK_SECRET?.trim();
+  const marzCredentials = process.env.MARZPAY_API_CREDENTIALS?.trim();
+  if (!webhookSecret || !marzCredentials) {
     return NextResponse.json(
-      { error: 'Webhook secret not configured' },
+      { error: 'MarzPay webhook not configured' },
       { status: 503 }
     );
   }
 
-  const rawBuf = Buffer.from(await req.arrayBuffer());
-  const rawBody = rawBuf.toString('utf8');
-
-  const signature = req.headers.get('x-nardopay-signature');
-  if (!verifyNardoSignature(rawBody, signature, webhookSecret)) {
-    console.error('NardoPay webhook rejected: Invalid X-NardoPay-Signature');
-    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+  const token = req.nextUrl.searchParams.get('token')?.trim() ?? '';
+  if (!verifyWebhookToken(token, webhookSecret)) {
+    console.error('MarzPay webhook rejected: Invalid token');
+    return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
   }
 
   let payload: Record<string, unknown>;
   try {
-    payload = JSON.parse(rawBody) as Record<string, unknown>;
+    payload = (await req.json()) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const eventVal = String(payload.event ?? payload.type ?? '').toLowerCase();
-  if (eventVal === 'webhook.test') {
-    return NextResponse.json({ received: true, test: true }, { status: 200 });
+  const dataObj = asRecord(payload.data);
+  const txObj = asRecord(payload.transaction);
+  const dataTxObj = asRecord(dataObj?.transaction);
+
+  const reference = extractString(
+    [payload, dataObj, txObj, dataTxObj],
+    ['reference', 'tx_ref', 'orderId', 'order_id']
+  );
+
+  if (!reference) {
+    console.error('MarzPay webhook missing reference');
+    return NextResponse.json({ error: 'Missing reference' }, { status: 400 });
   }
 
-  const dataObj =
-    payload.data && typeof payload.data === 'object'
-      ? (payload.data as Record<string, unknown>)
-      : payload;
-
-  const statusVal = String(
-    dataObj.status ?? payload.status ?? ''
-  ).toLowerCase();
-
-  const isSuccess =
-    ['completed', 'paid', 'succeeded', 'success'].includes(statusVal) ||
-    [
-      'payment.completed',
-      'payment.succeeded',
-      'charge.succeeded',
-      'checkout.session.completed',
-    ].includes(eventVal);
-
-  if (!isSuccess) {
-    console.log('NardoPay webhook ignored non-success event:', eventVal, statusVal);
-    return NextResponse.json({ received: true, ignored: true });
-  }
-
-  const metadata =
-    (dataObj.metadata as Record<string, unknown> | undefined) ??
-    (payload.metadata as Record<string, unknown> | undefined) ??
-    {};
-
-  const orderId =
-    typeof metadata.orderId === 'string'
-      ? metadata.orderId
-      : typeof metadata.order_id === 'string'
-        ? metadata.order_id
-        : typeof dataObj.client_reference_id === 'string'
-          ? dataObj.client_reference_id
-          : typeof payload.client_reference_id === 'string'
-            ? payload.client_reference_id
-            : typeof dataObj.orderId === 'string'
-              ? dataObj.orderId
-              : '';
-
-  if (!orderId) {
-    console.error('NardoPay webhook missing orderId. Payload:', rawBody);
-    return NextResponse.json({ error: 'Missing orderId' }, { status: 400 });
-  }
-
-  const transactionId = String(
-    dataObj.transaction_id ??
-      payload.transaction_id ??
-      dataObj.id ??
-      payload.id ??
-      ''
-  ).trim();
-
-  if (transactionId) {
-    const firstTime = await redisSetNx(
-      `tx:${transactionId}`,
-      '1',
-      TX_REPLAY_TTL_SECONDS
-    );
-    if (!firstTime) {
-      return NextResponse.json({ received: true, duplicate: true });
-    }
-  }
-
-  const order = await redisGetJson<PendingOrderRecord>(orderRedisKey(orderId));
+  const order = await redisGetJson<PendingOrderRecord>(orderRedisKey(reference));
   if (!order) {
-    console.error('NardoPay webhook order not found in Redis:', orderId);
+    console.error('MarzPay webhook order not found in Redis:', reference);
     return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   }
 
@@ -141,22 +112,93 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true, alreadyProcessed: true });
   }
 
-  const paidAmountRaw = dataObj.amount ?? payload.amount;
-  const paidAmount =
-    typeof paidAmountRaw === 'number'
-      ? paidAmountRaw
-      : typeof paidAmountRaw === 'string'
-        ? Number.parseFloat(paidAmountRaw)
-        : NaN;
+  // Verify transaction status & amount directly with MarzPay API
+  let verifyData: Record<string, unknown>;
+  try {
+    const verifyRes = await fetch(
+      `${MARZPAY_TRANSACTIONS_URL}/${encodeURIComponent(reference)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Basic ${marzCredentials}`,
+          Accept: 'application/json',
+        },
+        cache: 'no-store',
+      }
+    );
 
-  if (!Number.isFinite(paidAmount) || Math.round(paidAmount) < order.amountUgx) {
-    console.error(
-      `NardoPay webhook amount mismatch for ${orderId}: received=${paidAmountRaw}, expected=${order.amountUgx}`
-    );
+    if (!verifyRes.ok) {
+      const errText = await verifyRes.text().catch(() => '');
+      console.error(
+        `MarzPay transaction verification failed (HTTP ${verifyRes.status}) for ${reference}:`,
+        errText
+      );
+      return NextResponse.json(
+        { error: 'Failed to verify transaction with MarzPay' },
+        { status: 502 }
+      );
+    }
+
+    verifyData = (await verifyRes.json()) as Record<string, unknown>;
+  } catch (err) {
+    console.error('MarzPay transaction verification network error:', err);
     return NextResponse.json(
-      { error: 'Amount mismatch' },
-      { status: 400 }
+      { error: 'Verification gateway unreachable' },
+      { status: 502 }
     );
+  }
+
+  const vData = asRecord(verifyData.data);
+  const vTx = asRecord(verifyData.transaction);
+  const vDataTx = asRecord(vData?.transaction);
+  const verifySources = [vDataTx, vTx, vData, verifyData];
+
+  const verifiedStatus = extractString(verifySources, [
+    'status',
+    'transaction_status',
+    'payment_status',
+  ]).toLowerCase();
+
+  const isSuccess = [
+    'completed',
+    'successful',
+    'succeeded',
+    'success',
+    'paid',
+  ].includes(verifiedStatus);
+
+  if (!isSuccess) {
+    console.log(
+      `MarzPay transaction ${reference} not completed yet (status=${verifiedStatus || 'unknown'})`
+    );
+    return NextResponse.json({
+      received: true,
+      ignored: true,
+      status: verifiedStatus || 'unknown',
+    });
+  }
+
+  const expectedAmount = order.amount ?? order.amountUgx ?? 0;
+  const verifiedAmount = extractNumber(verifySources, ['amount', 'total_amount']);
+
+  if (
+    !Number.isFinite(verifiedAmount) ||
+    expectedAmount <= 0 ||
+    Math.round(verifiedAmount) < expectedAmount
+  ) {
+    console.error(
+      `MarzPay amount mismatch for ${reference}: verified=${verifiedAmount}, expected=${expectedAmount}`
+    );
+    return NextResponse.json({ error: 'Amount mismatch' }, { status: 400 });
+  }
+
+  const firstTime = await redisSetNx(
+    `tx:${reference}`,
+    '1',
+    TX_REPLAY_TTL_SECONDS
+  );
+  if (!firstTime) {
+    return NextResponse.json({ received: true, duplicate: true });
   }
 
   const planConfig = PRO_PLANS[order.plan];
@@ -201,14 +243,14 @@ export async function POST(req: NextRequest) {
     RECOVERY_ONCE_TTL_SECONDS
   );
   await redisSetJson(
-    orderRedisKey(orderId),
+    orderRedisKey(reference),
     { ...order, status: 'paid' },
     24 * 60 * 60
   );
 
   return NextResponse.json({
     received: true,
-    orderId,
+    reference,
     recoveryCode,
     proExpiresAt: newExpiresAt,
   });

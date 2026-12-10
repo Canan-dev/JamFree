@@ -20,12 +20,14 @@ import { redisSetJson } from '@/lib/redis';
 import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
 
 const ORDER_TTL_SECONDS = 2 * 60 * 60;
+const MARZPAY_COLLECT_URL = 'https://wallet.wearemarz.com/api/v1/collect-money';
 
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.NARDOPAY_API_KEY?.trim();
-  if (!apiKey) {
+  const marzCredentials = process.env.MARZPAY_API_CREDENTIALS?.trim();
+  const webhookSecret = process.env.MARZPAY_WEBHOOK_SECRET?.trim();
+  if (!marzCredentials || !webhookSecret) {
     return NextResponse.json(
-      { error: 'NardoPay payments are not configured on the server yet.' },
+      { error: 'MarzPay payments are not configured on the server yet.' },
       { status: 503 }
     );
   }
@@ -53,8 +55,8 @@ export async function POST(req: NextRequest) {
   const rawPin = typeof parsed.data.pin === 'string' ? parsed.data.pin : '';
   const rawPlan = typeof parsed.data.plan === 'string' ? parsed.data.plan : '';
 
-  const phone = formatE164Phone(dialCode, rawPhone);
-  if (!phone) {
+  const e164Phone = formatE164Phone(dialCode, rawPhone);
+  if (!e164Phone) {
     return NextResponse.json(
       { error: 'Enter a valid phone number (e.g. 0768 939 806).' },
       { status: 400 }
@@ -76,16 +78,16 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = rawPlan as ProPlanId;
-  const planConfig = PRO_PLANS[plan];
+  const amount = PRO_PLANS[plan].amountUgx;
   const ip = getClientIp(req);
 
-  const existingUser = await getUserRecord(phone);
+  const existingUser = await getUserRecord(e164Phone);
   let pinHash: string;
 
   if (existingUser) {
     const sessionPhone = getSessionPhone(req);
-    if (sessionPhone !== phone) {
-      if (await isAuthRateLimited(phone, ip)) {
+    if (sessionPhone !== e164Phone) {
+      if (await isAuthRateLimited(e164Phone, ip)) {
         return NextResponse.json(
           { error: 'Too many failed PIN attempts. Please wait 15 minutes or use your Recovery Code.' },
           { status: 429 }
@@ -93,191 +95,96 @@ export async function POST(req: NextRequest) {
       }
       const pinMatches = await verifySecret(rawPin.trim(), existingUser.pinHash);
       if (!pinMatches) {
-        await recordAuthFailure(phone, ip);
+        await recordAuthFailure(e164Phone, ip);
         return NextResponse.json(
           { error: 'This phone number already has a JamFree account. Enter your existing 4-digit PIN.' },
           { status: 401 }
         );
       }
-      await clearAuthFailures(phone, ip);
+      await clearAuthFailures(e164Phone, ip);
     }
     pinHash = existingUser.pinHash;
   } else {
     pinHash = await hashSecret(rawPin.trim());
   }
 
-  const orderId = `jf_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+  const reference = crypto.randomUUID();
   const pendingOrder: PendingOrderRecord = {
-    orderId,
-    phone,
+    reference,
+    phone: e164Phone,
     pinHash,
     plan,
-    amountUgx: planConfig.amountUgx,
+    amount,
     status: 'pending',
     createdAt: new Date().toISOString(),
   };
 
-  await redisSetJson(orderRedisKey(orderId), pendingOrder, ORDER_TTL_SECONDS);
+  await redisSetJson(orderRedisKey(reference), pendingOrder, ORDER_TTL_SECONDS);
 
-  const appUrl = (
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://jamfree.vercel.app'
-  ).replace(/\/+$/, '');
-  const nardoEndpoint =
-    process.env.NARDOPAY_API_URL?.trim() ||
-    'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-payment-link-api';
+  const callbackUrl = `https://jamfree.vercel.app/api/payments/webhook?token=${encodeURIComponent(webhookSecret)}`;
 
   try {
-    const nardoRes = await fetch(nardoEndpoint, {
+    const marzRes = await fetch(MARZPAY_COLLECT_URL, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Basic ${marzCredentials}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
       body: JSON.stringify({
-        link_type: 'payment',
-        product_name: `JamFree Pro — ${planConfig.name}`,
-        amount_mode: 'fixed',
-        amount: planConfig.amountUgx,
-        description: `JamFree Pro (${planConfig.subtitle}) for ${phone}`,
-        phone,
-        customer_phone: phone,
-        redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
-        webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
-        metadata: {
-          orderId,
-          phone,
-          plan,
-        },
+        phone_number: e164Phone,
+        amount,
+        country: 'UG',
+        reference,
+        description: 'JamFree Pro Pass',
+        callback_url: callbackUrl,
       }),
     });
 
-    const rawText = await nardoRes.text();
-    let nardoData: {
-      url?: string;
-      checkout_url?: string;
-      payment_url?: string;
-      link?: string;
-      link_code?: string;
-      payment_link?: { url?: string; checkout_url?: string; link_code?: string };
-      data?: {
-        url?: string;
-        checkout_url?: string;
-        payment_url?: string;
-        link?: string;
-        link_code?: string;
-      };
+    const rawText = await marzRes.text();
+    let marzData: {
+      status?: string;
+      success?: boolean;
       message?: string;
       error?: string;
       details?: string;
     } = {};
     try {
-      nardoData = JSON.parse(rawText) as typeof nardoData;
+      marzData = JSON.parse(rawText) as typeof marzData;
     } catch {
-      // Non-JSON error response
+      // Non-JSON response
     }
 
-    const baseCheckoutUrl =
-      nardoData.url ||
-      nardoData.checkout_url ||
-      nardoData.payment_url ||
-      nardoData.link ||
-      nardoData.payment_link?.url ||
-      nardoData.payment_link?.checkout_url ||
-      nardoData.data?.url ||
-      nardoData.data?.checkout_url ||
-      nardoData.data?.payment_url ||
-      nardoData.data?.link;
+    const explicitFailure =
+      marzData.success === false ||
+      String(marzData.status ?? '').toLowerCase() === 'error' ||
+      String(marzData.status ?? '').toLowerCase() === 'failed';
 
-    if (!nardoRes.ok || !baseCheckoutUrl) {
+    if (!marzRes.ok || explicitFailure) {
       console.error(
-        `NardoPay create-payment-link error (HTTP ${nardoRes.status}):`,
+        `MarzPay collect-money error (HTTP ${marzRes.status}):`,
         rawText
       );
       const specificError =
-        nardoData.error ||
-        nardoData.message ||
-        nardoData.details ||
+        marzData.error ||
+        marzData.message ||
+        marzData.details ||
         (rawText && rawText.length < 300 ? rawText : '') ||
-        `NardoPay returned HTTP ${nardoRes.status}`;
+        `MarzPay returned HTTP ${marzRes.status}`;
       return NextResponse.json(
-        {
-          error: specificError,
-        },
-        { status: nardoRes.ok ? 502 : nardoRes.status }
+        { error: specificError },
+        { status: marzRes.ok ? 502 : marzRes.status }
       );
     }
 
-    let finalCheckoutUrl = baseCheckoutUrl;
-    const linkCode =
-      nardoData.link_code ||
-      nardoData.payment_link?.link_code ||
-      nardoData.data?.link_code ||
-      baseCheckoutUrl.match(/\/p\/([^/?#]+)/)?.[1];
-
-    if (linkCode) {
-      try {
-        const sessionEndpoint =
-          'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-checkout-session';
-        const sessionRes = await fetch(sessionEndpoint, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            link_code: linkCode,
-            customer: { phone },
-            client_reference_id: orderId,
-            customer_id: phone,
-            metadata: { orderId, phone, plan },
-            success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(orderId)}`,
-            cancel_url: `${appUrl}/?payment=cancelled`,
-          }),
-        });
-        const sessionRaw = await sessionRes.text();
-        if (sessionRes.ok) {
-          const sessionData = JSON.parse(sessionRaw) as {
-            url?: string;
-            checkout_url?: string;
-          };
-          const sessionUrl = sessionData.url || sessionData.checkout_url;
-          if (sessionUrl) {
-            finalCheckoutUrl = sessionUrl;
-          }
-        } else {
-          // If NardoPay requires customer.email for checkout sessions, fall back to baseCheckoutUrl + ?phone=%2B256...
-          console.warn(
-            `NardoPay create-checkout-session skipped (HTTP ${sessionRes.status}); using payment link URL with phone query param.`
-          );
-        }
-      } catch (sessionErr) {
-        console.error('NardoPay create-checkout-session network error:', sessionErr);
-      }
-    }
-
-    try {
-      const parsedUrl = new URL(finalCheckoutUrl);
-      if (!parsedUrl.searchParams.has('phone')) {
-        parsedUrl.searchParams.set('phone', phone);
-      }
-      if (!parsedUrl.searchParams.has('customer_phone')) {
-        parsedUrl.searchParams.set('customer_phone', phone);
-      }
-      finalCheckoutUrl = parsedUrl.toString();
-    } catch {
-      // Keep original URL string if URL parsing fails
-    }
-
     const res = NextResponse.json({
-      checkout_url: finalCheckoutUrl,
-      orderId,
+      ok: true,
+      reference,
     });
-    setSessionCookie(res, phone);
+    setSessionCookie(res, e164Phone);
     return res;
   } catch (err) {
-    console.error('NardoPay network error:', err);
+    console.error('MarzPay network error:', err);
     return NextResponse.json(
       { error: 'Payment gateway unreachable. Please try again.' },
       { status: 502 }
