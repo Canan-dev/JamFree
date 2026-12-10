@@ -112,16 +112,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ received: true, alreadyProcessed: true });
   }
 
-  // Verify transaction status & amount directly with MarzPay API
+  // Verify transaction status & amount directly with MarzPay API (or via static-IP relay)
+  const relayBaseUrl = process.env.MARZPAY_RELAY_URL?.trim().replace(/\/+$/, '');
+  const transactionUrl = `${relayBaseUrl ? `${relayBaseUrl}/transactions` : MARZPAY_TRANSACTIONS_URL}/${encodeURIComponent(reference)}`;
+
   let verifyData: Record<string, unknown>;
   try {
     const verifyRes = await fetch(
-      `${MARZPAY_TRANSACTIONS_URL}/${encodeURIComponent(reference)}`,
+      transactionUrl,
       {
         method: 'GET',
         headers: {
           Authorization: `Basic ${marzCredentials}`,
           Accept: 'application/json',
+          ...(relayBaseUrl ? { 'x-relay-secret': webhookSecret } : {}),
         },
         cache: 'no-store',
       }

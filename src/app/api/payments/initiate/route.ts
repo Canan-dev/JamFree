@@ -122,14 +122,19 @@ export async function POST(req: NextRequest) {
   await redisSetJson(orderRedisKey(reference), pendingOrder, ORDER_TTL_SECONDS);
 
   const callbackUrl = `https://jamfree.vercel.app/api/payments/webhook?token=${encodeURIComponent(webhookSecret)}`;
+  const relayBaseUrl = process.env.MARZPAY_RELAY_URL?.trim().replace(/\/+$/, '');
+  const collectUrl = relayBaseUrl
+    ? `${relayBaseUrl}/collect-money`
+    : MARZPAY_COLLECT_URL;
 
   try {
-    const marzRes = await fetch(MARZPAY_COLLECT_URL, {
+    const marzRes = await fetch(collectUrl, {
       method: 'POST',
       headers: {
         Authorization: `Basic ${marzCredentials}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...(relayBaseUrl ? { 'x-relay-secret': webhookSecret } : {}),
       },
       body: JSON.stringify({
         phone_number: e164Phone,
