@@ -10,6 +10,17 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true });
 });
 
+app.get('/my-ip', async (_req, res) => {
+  try {
+    const ipRes = await fetch('https://api.ipify.org?format=json');
+    const data = await ipRes.json();
+    return res.json({ ip: data.ip });
+  } catch (err) {
+    console.error('Relay /my-ip error:', err);
+    return res.status(502).json({ error: 'Failed to fetch outbound IP' });
+  }
+});
+
 function requireRelaySecret(req, res, next) {
   const expected = process.env.RELAY_SECRET;
   const provided = req.headers['x-relay-secret'];
