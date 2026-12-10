@@ -3,13 +3,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const POLL_INTERVAL_MS = 45_000; // 45 seconds
+const APP_VERSION_KEY = 'jamfree_app_version';
+
+function readSavedVersion(): string | null {
+  try {
+    return window.localStorage.getItem(APP_VERSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedVersion(version: string): void {
+  try {
+    window.localStorage.setItem(APP_VERSION_KEY, version);
+  } catch {
+    // Ignore storage errors in private mode
+  }
+}
 
 export function usePwaUpdate() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [updating, setUpdating] = useState(false);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
-  const initialVersionRef = useRef<string | null>(null);
+  const latestVersionRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -17,20 +34,28 @@ export function usePwaUpdate() {
     let cancelled = false;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+    const hadControllerOnMount =
+      'serviceWorker' in navigator && Boolean(navigator.serviceWorker.controller);
+    const hadSavedVersionOnMount = Boolean(readSavedVersion());
+    const isExistingInstall = hadControllerOnMount || hadSavedVersionOnMount;
+
     const markUpdateAvailable = () => {
-      if (cancelled) return;
+      if (cancelled || !isExistingInstall) return;
       setUpdateAvailable(true);
       setDismissed(false);
     };
 
-    // Detect ?updateAvailable=1 (or legacy ?checkUpdate=true) from push notification click
+    // Detect ?updateAvailable=1 (or legacy ?checkUpdate=true) from push notification click,
+    // but only surface the banner on existing installs (never on a fresh first visit).
     try {
       const params = new URLSearchParams(window.location.search);
       if (
         params.get('updateAvailable') === '1' ||
         params.get('checkUpdate') === 'true'
       ) {
-        markUpdateAvailable();
+        if (isExistingInstall) {
+          markUpdateAvailable();
+        }
         params.delete('updateAvailable');
         params.delete('checkUpdate');
         const nextSearch = params.toString();
@@ -41,21 +66,32 @@ export function usePwaUpdate() {
       // Ignore URL parsing errors
     }
 
+    const handleNewWorker = (worker: ServiceWorker | null) => {
+      if (!worker) return;
+      if (!hadControllerOnMount) {
+        // Fresh install: activate silently without showing "Update Available"
+        worker.postMessage({ type: 'SKIP_WAITING' });
+        return;
+      }
+      markUpdateAvailable();
+    };
+
     const attachWorkerListeners = (reg: ServiceWorkerRegistration) => {
       registrationRef.current = reg;
 
       if (reg.waiting) {
-        markUpdateAvailable();
+        handleNewWorker(reg.waiting);
       }
 
       if (reg.installing) {
         const worker = reg.installing;
         worker.onstatechange = () => {
-          if (
-            worker.state === 'installed' &&
-            navigator.serviceWorker.controller
-          ) {
-            markUpdateAvailable();
+          if (worker.state === 'installed') {
+            if (navigator.serviceWorker.controller && hadControllerOnMount) {
+              markUpdateAvailable();
+            } else if (!hadControllerOnMount) {
+              worker.postMessage({ type: 'SKIP_WAITING' });
+            }
           }
         };
       }
@@ -65,11 +101,12 @@ export function usePwaUpdate() {
         if (!newWorker) return;
 
         newWorker.onstatechange = () => {
-          if (
-            newWorker.state === 'installed' &&
-            navigator.serviceWorker.controller
-          ) {
-            markUpdateAvailable();
+          if (newWorker.state === 'installed') {
+            if (navigator.serviceWorker.controller && hadControllerOnMount) {
+              markUpdateAvailable();
+            } else if (!hadControllerOnMount) {
+              newWorker.postMessage({ type: 'SKIP_WAITING' });
+            }
           }
         };
       };
@@ -82,9 +119,13 @@ export function usePwaUpdate() {
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { version?: string };
         if (!data.version || cancelled) return;
-        if (initialVersionRef.current === null) {
-          initialVersionRef.current = data.version;
-        } else if (initialVersionRef.current !== data.version) {
+
+        latestVersionRef.current = data.version;
+        const saved = readSavedVersion();
+        if (!saved) {
+          // First-time visit / fresh install: record baseline version without showing banner
+          writeSavedVersion(data.version);
+        } else if (saved !== data.version) {
           markUpdateAvailable();
         }
       } catch {
@@ -108,7 +149,7 @@ export function usePwaUpdate() {
         if (navigator.onLine) {
           await reg.update().catch(() => {});
           if (!cancelled && reg.waiting) {
-            markUpdateAvailable();
+            handleNewWorker(reg.waiting);
           }
         }
       } catch {
@@ -149,6 +190,10 @@ export function usePwaUpdate() {
 
   const applyUpdate = useCallback(async () => {
     setUpdating(true);
+    if (latestVersionRef.current) {
+      writeSavedVersion(latestVersionRef.current);
+    }
+
     try {
       const reg =
         registrationRef.current ??

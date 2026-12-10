@@ -1639,12 +1639,12 @@ export function JamFreeApp() {
   );
 
   return (
-    <div className="flex h-[100dvh] min-h-[-webkit-fill-available] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
 
       {/* Top Navigation Bar */}
-      <header className="liquid-glass-header pt-safe z-20 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 sm:gap-2 sm:px-3 md:px-5">
-        <div className="flex min-w-0 shrink items-center gap-2 sm:gap-2.5">
-          <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#fa0001] sm:h-9 sm:w-9">
+      <header className="liquid-glass-header pt-safe relative z-30 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 sm:gap-2 sm:px-3 md:px-5">
+        <div className="relative z-10 flex min-w-0 shrink items-center gap-2 sm:gap-2.5">
+          <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-[#fa0001] shadow-sm sm:h-9 sm:w-9">
             <Image
               src="/logo.png?v=2"
               alt="JamFree"
@@ -1655,10 +1655,10 @@ export function JamFreeApp() {
             />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold leading-tight tracking-tight sm:text-base">
+            <h1 className="truncate text-sm font-bold leading-tight tracking-tight text-white sm:text-base">
               Jam<span className="text-[#22c55e]">Free</span>
             </h1>
-            <p className="truncate text-[10px] opacity-70 sm:text-[11px]">
+            <p className="truncate text-[10px] text-slate-300 sm:text-[11px]">
               Kampala Live Traffic
             </p>
           </div>
@@ -1684,8 +1684,8 @@ export function JamFreeApp() {
           />
         </div>
 
-        {/* Right Controls: Live clock, Update, Driver Mode, Refresh */}
-        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
+        {/* Right Controls: Live clock, Driver Mode, Refresh */}
+        <div className="relative z-10 flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
           <div className="hidden items-center gap-1.5 px-2 text-xs text-[var(--lg-text-muted)] xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             <span className="font-medium text-[var(--lg-text)]">Live</span>
@@ -2081,8 +2081,11 @@ export function JamFreeApp() {
         onOpenProModal={() => openProModal('upgrade')}
       />
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating pill positioned close to bottom edge */}
-      <div className="z-20 mx-3 mb-2 mt-1 shrink-0 lg:hidden">
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Slim floating pill near bottom edge */}
+      <div
+        className="z-20 mx-3 mt-1 shrink-0 lg:hidden"
+        style={{ marginBottom: 'calc(env(safe-area-inset-bottom, 0px) * 0.35 + 8px)' }}
+      >
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
           fullWidth

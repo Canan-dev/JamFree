@@ -49,7 +49,7 @@ export default function RootLayout({
     <html
       lang="en"
       style={{ backgroundColor: '#0A0F1C' }}
-      className={`${geistSans.variable} ${geistMono.variable} h-full bg-[#0A0F1C] antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} dark h-full bg-[#0A0F1C] antialiased`}
     >
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
