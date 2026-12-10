@@ -981,73 +981,26 @@ export function JamFreeApp() {
 
     return (
       <div className="rounded-2xl border border-white/10 bg-[#11151c] p-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-start gap-2.5">
+        {/* Top header row: icon + label + status badge on left, action buttons on right */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <div
-              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${nearestMeta.iconBgClass}`}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${nearestMeta.iconBgClass}`}
             >
               <Navigation className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
-                  {location.coords.isSimulated
-                    ? location.coords.label ?? 'Pinned Spot'
-                    : 'Traffic Near You'}
-                </span>
-                {!location.coords.isSimulated &&
-                  typeof location.coords.accuracy === 'number' &&
-                  location.coords.accuracy > 500 && (
-                    <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                      Approx. GPS (±{(location.coords.accuracy / 1000).toFixed(1)} km)
-                    </span>
-                  )}
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${nearestMeta.badgeClass}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${nearestMeta.dotClass}`} />
-                  {nearestMeta.label}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs font-semibold text-white">
-                {locationSummary.headline}
-              </p>
-              {!compact && (
-                <p className="mt-0.5 text-[11px] leading-relaxed text-[#9ca3af]">
-                  {locationSummary.detail}
-                </p>
-              )}
-              {compact && (
-                <p className="mt-0.5 truncate text-[11px] text-[#9ca3af]">
-                  {locationSummary.detail}
-                </p>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('map');
-                    setPickingLocation((prev) => !prev);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-medium text-slate-200 transition hover:border-white/25 hover:bg-white/10"
-                >
-                  <MapPin className="h-3 w-3 text-[#FFD60A]" />
-                  <span>{pickingLocation ? 'Tap map to pin…' : 'Pin exact spot'}</span>
-                </button>
-                {location.coords.label === 'My Pinned Spot' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      location.clearLocation();
-                      location.requestLocation(true, true);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-medium text-slate-300 transition hover:border-white/25 hover:text-white"
-                  >
-                    <LocateFixed className="h-3 w-3 text-[#4ade80]" />
-                    <span>Use Live GPS</span>
-                  </button>
-                )}
-              </div>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
+                {location.coords.isSimulated
+                  ? location.coords.label ?? 'Pinned Spot'
+                  : 'Traffic Near You'}
+              </span>
+              <span
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${nearestMeta.badgeClass}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${nearestMeta.dotClass}`} />
+                {nearestMeta.label}
+              </span>
             </div>
           </div>
 
@@ -1080,13 +1033,63 @@ export function JamFreeApp() {
           </div>
         </div>
 
+        {/* Full-width body below header row */}
+        <div className="mt-2.5 w-full">
+          {!location.coords.isSimulated &&
+            typeof location.coords.accuracy === 'number' &&
+            location.coords.accuracy > 500 && (
+              <span className="mb-1 inline-block rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                Approx. GPS (±{(location.coords.accuracy / 1000).toFixed(1)} km)
+              </span>
+            )}
+          <p className="w-full text-xs font-semibold leading-snug text-white">
+            {locationSummary.headline}
+          </p>
+          <p
+            className={`mt-0.5 w-full text-[11px] text-[#9ca3af] ${
+              compact ? 'truncate' : 'leading-relaxed'
+            }`}
+          >
+            {locationSummary.detail}
+          </p>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('map');
+                setPickingLocation((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-white/25 hover:bg-white/10"
+            >
+              <MapPin className="h-3 w-3 shrink-0 text-[#FFD60A]" />
+              <span>{pickingLocation ? 'Tap map to pin…' : 'Pin exact spot'}</span>
+            </button>
+            {location.coords.label === 'My Pinned Spot' && (
+              <button
+                type="button"
+                onClick={() => {
+                  location.clearLocation();
+                  location.requestLocation(true, true);
+                }}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:border-white/25 hover:text-white"
+              >
+                <LocateFixed className="h-3 w-3 shrink-0 text-[#4ade80]" />
+                <span>Use Live GPS</span>
+              </button>
+            )}
+          </div>
+        </div>
+
         {locationSummary.freeRoads.length > 0 && (
-          <div className="mt-2.5 rounded-xl border border-[#22c55e]/25 bg-[#16a34a]/10 p-2.5">
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#4ade80]">
+          <div className="mt-3 rounded-xl border border-[#22c55e]/25 bg-[#16a34a]/10 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-[#4ade80]">
                 Free Roads You Can Use
               </span>
-              <span className="text-[10px] text-[#86efac]">Tap to view</span>
+              <span className="shrink-0 whitespace-nowrap text-[10px] text-[#86efac]">
+                Tap to view
+              </span>
             </div>
             <div className="space-y-1.5">
               {locationSummary.freeRoads.map((opt) => (
