@@ -37,7 +37,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#090b0e',
+  themeColor: '#0A0F1C',
 };
 
 export default function RootLayout({
@@ -48,7 +48,8 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      style={{ backgroundColor: '#0A0F1C' }}
+      className={`${geistSans.variable} ${geistMono.variable} h-full bg-[#0A0F1C] antialiased`}
     >
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -59,7 +60,10 @@ export default function RootLayout({
         />
         <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
       </head>
-      <body className="h-[100dvh] min-h-[-webkit-fill-available] overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
+      <body
+        style={{ backgroundColor: '#0A0F1C' }}
+        className="h-[100dvh] min-h-[-webkit-fill-available] overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]"
+      >
         <MotionProvider>
           <PwaRegistrar />
           {children}

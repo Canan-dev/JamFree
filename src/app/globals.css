@@ -2,7 +2,7 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 :root {
-  --background: #090b0e;
+  --background: #0A0F1C;
   --surface: #11151c;
   --surface-elevated: #171c25;
   --border-subtle: rgba(255, 255, 255, 0.08);

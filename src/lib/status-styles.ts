@@ -93,9 +93,21 @@ export function formatDirection(direction: Direction): string {
 
 export function formatRelativeTime(isoDate: string): string {
   const diffMs = Date.now() - Date.parse(isoDate);
-  if (Number.isNaN(diffMs) || diffMs < 45_000) return '0m';
+  if (Number.isNaN(diffMs) || diffMs < 60_000) return 'Updated just now';
   const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `Updated ${mins}m ago`;
   const hrs = Math.floor(mins / 60);
-  return `${hrs}h ago`;
+  return `Updated ${hrs}h ago`;
+}
+
+export function formatDelayBadge(
+  delayMinutes?: number | null,
+  status?: TrafficStatus
+): string | null {
+  if (typeof delayMinutes === 'number' && delayMinutes > 0) {
+    return `+${Math.round(delayMinutes)}m delay`;
+  }
+  if (status === 'jammed') return '+15m delay';
+  if (status === 'slow') return '+6m delay';
+  return null;
 }

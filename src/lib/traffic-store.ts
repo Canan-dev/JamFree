@@ -1,37 +1,78 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { INITIAL_KAMPALA_CORRIDORS } from '@/data/kampala-corridors';
+import { redisCommand, redisSetJson } from '@/lib/redis';
 import { evaluateSystemTraffic } from '@/lib/traffic-engine';
 import {
   CauseTag,
   Corridor,
   CorridorReportPayload,
   REPORT_EXPIRY_MINUTES,
+  TrafficStatus,
 } from '@/types/traffic';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const DATA_FILE = path.join(DATA_DIR, 'traffic.json');
-const EXPIRY_MS = REPORT_EXPIRY_MINUTES * 60_000;
+const REPORT_TTL_SECONDS = REPORT_EXPIRY_MINUTES * 60;
+
+interface StoredCorridorReport {
+  id: string;
+  status: TrafficStatus;
+  cause: CauseTag | null;
+  causeReason: string;
+  delayMinutes: number;
+  updatedAt: string;
+}
+
+function reportKey(id: string): string {
+  return `corridor:report:${id}`;
+}
+
+function defaultDelayForStatus(status: TrafficStatus): number {
+  if (status === 'jammed') return 18;
+  if (status === 'slow') return 8;
+  return 0;
+}
+
+function defaultReasonForReport(
+  corridor: Corridor,
+  status: TrafficStatus,
+  cause: CauseTag | null
+): string {
+  if (status === 'clear') {
+    return `Commuters report traffic is now clear along ${corridor.segment}.`;
+  }
+  if (cause) {
+    return `Live commuter report: ${cause} affecting ${corridor.segment}.`;
+  }
+  return status === 'jammed'
+    ? `Live commuter report: Heavy jam on ${corridor.segment}.`
+    : `Live commuter report: Slow-moving traffic on ${corridor.segment}.`;
+}
 
 /**
  * Pure decay helper: if a corridor report is older than 45 minutes,
  * automatically revert it to its baseline status and clear the cause tag.
  */
-export function applyReportDecay(corridors: Corridor[], nowMs = Date.now()): {
+export function applyReportDecay(
+  corridors: Corridor[],
+  nowMs = Date.now()
+): {
   corridors: Corridor[];
   changed: boolean;
 } {
+  const expiryMs = REPORT_EXPIRY_MINUTES * 60_000;
   let changed = false;
   const next = corridors.map((corridor) => {
     const updatedMs = Date.parse(corridor.updatedAt);
-    const isStale = Number.isNaN(updatedMs) || nowMs - updatedMs > EXPIRY_MS;
+    const isStale = Number.isNaN(updatedMs) || nowMs - updatedMs > expiryMs;
 
-    if (isStale && (corridor.status !== corridor.baselineStatus || corridor.cause !== null)) {
+    if (
+      isStale &&
+      (corridor.status !== corridor.baselineStatus || corridor.cause !== null)
+    ) {
       changed = true;
       return {
         ...corridor,
         status: corridor.baselineStatus,
         cause: null,
+        delayMinutes: 0,
         updatedAt: new Date(nowMs).toISOString(),
       };
     }
@@ -41,66 +82,92 @@ export function applyReportDecay(corridors: Corridor[], nowMs = Date.now()): {
   return { corridors: next, changed };
 }
 
-async function readStore(): Promise<Corridor[]> {
+async function getActiveRedisReports(
+  corridors: Corridor[]
+): Promise<Map<string, StoredCorridorReport>> {
+  const map = new Map<string, StoredCorridorReport>();
+  if (corridors.length === 0) return map;
+
   try {
-    const raw = await fs.readFile(DATA_FILE, 'utf8');
-    const parsed = JSON.parse(raw) as Corridor[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      const storedById = new Map(parsed.map((c) => [c.id, c]));
-      return INITIAL_KAMPALA_CORRIDORS.map((seed) => {
-        const existing = storedById.get(seed.id);
-        if (!existing) return seed;
-        return {
-          ...seed,
-          status: existing.status,
-          cause: existing.cause,
-          updatedAt: existing.updatedAt,
-        };
-      });
+    const keys = corridors.map((c) => reportKey(c.id));
+    const rawList = await redisCommand<(string | null)[]>(['MGET', ...keys]);
+    if (!Array.isArray(rawList)) return map;
+
+    for (const raw of rawList) {
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as StoredCorridorReport;
+        if (parsed?.id) {
+          map.set(parsed.id, parsed);
+        }
+      } catch {
+        // Ignore malformed report entry
+      }
     }
   } catch {
-    // First run or unreadable file: seed with Kampala corridors
+    // Fall back gracefully if Redis is unavailable
   }
 
-  await writeStore(INITIAL_KAMPALA_CORRIDORS);
-  return INITIAL_KAMPALA_CORRIDORS;
-}
-
-async function writeStore(corridors: Corridor[]): Promise<void> {
-  try {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(DATA_FILE, JSON.stringify(corridors, null, 2), 'utf8');
-  } catch {
-    // Read-only filesystem in serverless environments: fail gracefully without crashing
-  }
+  return map;
 }
 
 /**
- * Automated system evaluation: computes live traffic status & cause for all corridors.
+ * Live traffic evaluation: combines real-time speed/weather/roadworks
+ * with active commuter/incident reports stored in Upstash Redis (with TTL).
  */
 export async function getCorridors(): Promise<Corridor[]> {
-  const evaluated = await evaluateSystemTraffic(INITIAL_KAMPALA_CORRIDORS);
-  return evaluated;
+  const [evaluated, activeReports] = await Promise.all([
+    evaluateSystemTraffic(INITIAL_KAMPALA_CORRIDORS),
+    getActiveRedisReports(INITIAL_KAMPALA_CORRIDORS),
+  ]);
+
+  if (activeReports.size === 0) {
+    return evaluated;
+  }
+
+  return evaluated.map((corridor) => {
+    const report = activeReports.get(corridor.id);
+    if (!report) return corridor;
+    return {
+      ...corridor,
+      status: report.status,
+      cause: report.status === 'clear' ? null : report.cause,
+      causeReason: report.causeReason,
+      delayMinutes: report.delayMinutes,
+      updatedAt: report.updatedAt,
+    };
+  });
 }
 
 export async function reportCorridor(
   id: string,
   payload: CorridorReportPayload
 ): Promise<Corridor | null> {
-  const stored = await readStore();
-  const { corridors } = applyReportDecay(stored);
+  const base = INITIAL_KAMPALA_CORRIDORS.find((c) => c.id === id);
+  if (!base) return null;
 
-  const index = corridors.findIndex((c) => c.id === id);
-  if (index === -1) return null;
+  const cause = payload.status === 'clear' ? null : (payload.cause ?? null);
+  const nowIso = new Date().toISOString();
+  const delayMinutes = defaultDelayForStatus(payload.status);
+  const causeReason = defaultReasonForReport(base, payload.status, cause);
 
-  const updated: Corridor = {
-    ...corridors[index],
+  const report: StoredCorridorReport = {
+    id: base.id,
     status: payload.status,
-    cause: payload.status === 'clear' ? null : (payload.cause as CauseTag | null),
-    updatedAt: new Date().toISOString(),
+    cause,
+    causeReason,
+    delayMinutes,
+    updatedAt: nowIso,
   };
 
-  corridors[index] = updated;
-  await writeStore(corridors);
-  return updated;
+  await redisSetJson(reportKey(base.id), report, REPORT_TTL_SECONDS);
+
+  return {
+    ...base,
+    status: report.status,
+    cause: report.cause,
+    causeReason: report.causeReason,
+    delayMinutes: report.delayMinutes,
+    updatedAt: report.updatedAt,
+  };
 }

@@ -13,6 +13,7 @@ import {
 import {
   CAUSE_META,
   CLEAR_CAUSE_META,
+  formatDelayBadge,
   formatRelativeTime,
   STATUS_META,
 } from '@/lib/status-styles';
@@ -47,6 +48,9 @@ export function CorridorCard({
 }: CorridorCardProps) {
   const meta = STATUS_META[corridor.status];
   const needsBypass = corridor.status === 'slow' || corridor.status === 'jammed';
+  const delayBadge = isPro
+    ? formatDelayBadge(corridor.delayMinutes, corridor.status)
+    : null;
 
   return (
     <motion.article
@@ -88,9 +92,17 @@ export function CorridorCard({
             {meta.label}
           </span>
 
-          <span className="hidden text-[11px] text-[#6b7280] sm:inline">
-            {formatRelativeTime(corridor.updatedAt)}
-          </span>
+          {delayBadge && (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+              {delayBadge}
+            </span>
+          )}
+
+          {isPro && (
+            <span className="text-[11px] text-[#9ca3af]">
+              {formatRelativeTime(corridor.updatedAt)}
+            </span>
+          )}
 
           <button
             type="button"
@@ -120,7 +132,7 @@ export function CorridorCard({
               Pro
             </span>
             <span className="truncate text-[11px] text-amber-100/90">
-              Live jam cause &amp; fastest bypass locked
+              Upgrade to JamFree Pro for Real-Time Traffic &amp; Exact Delay Times
             </span>
           </div>
           {onOpenProModal && (

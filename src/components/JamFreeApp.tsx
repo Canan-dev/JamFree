@@ -33,7 +33,6 @@ import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SavedRushHourRoutesCard } from '@/components/SavedRushHourRoutesCard';
-import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
@@ -498,7 +497,7 @@ export function JamFreeApp() {
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
       try {
-        const res = await fetch('/api/corridors', {
+        const res = await fetch('/api/traffic', {
           cache: 'no-store',
           signal: AbortSignal.timeout(8000),
         });
@@ -523,7 +522,7 @@ export function JamFreeApp() {
     let active = true;
     const loadInitial = async () => {
       try {
-        const res = await fetch('/api/corridors', {
+        const res = await fetch('/api/traffic', {
           cache: 'no-store',
           signal: AbortSignal.timeout(8000),
         });
@@ -1575,6 +1574,28 @@ export function JamFreeApp() {
         ]}
       />
 
+      {!proStatus.isPro && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-200">
+              <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              <span>Standard Map View</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-amber-100/85">
+              Upgrade to JamFree Pro for Real-Time Traffic &amp; Exact Delay Times
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openProModal('upgrade')}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-amber-300"
+          >
+            <Lock className="h-3.5 w-3.5" />
+            <span>Go Pro</span>
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }).map((_, idx) => (
@@ -1617,8 +1638,7 @@ export function JamFreeApp() {
   );
 
   return (
-    <div className="flex h-[100dvh] min-h-[-webkit-fill-available] w-full flex-col overflow-hidden bg-[#090b0e] text-[#f3f4f6]">
-      <SplashScreen dataReady={!loading} />
+    <div className="flex h-[100dvh] min-h-[-webkit-fill-available] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
 
       {/* Top Navigation Bar */}
       <header className="liquid-glass-header pt-safe z-20 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 sm:gap-2 sm:px-3 md:px-5">

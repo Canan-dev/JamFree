@@ -1,4 +1,4 @@
-name: Notify Users on App Update
+name: Notify Update Push
 
 on:
   push:
@@ -6,13 +6,13 @@ on:
       - main
 
 jobs:
-  notify-update:
+  notify-users:
     runs-on: ubuntu-latest
     steps:
       - name: Wait for Vercel deployment
-        run: sleep 60
+        run: sleep 75
 
       - name: Trigger JamFree push notification
         run: |
-          curl -f -X POST https://jamfree.vercel.app/api/push/notify-update \
+          curl -f -s -S -X POST https://jamfree.vercel.app/api/push/notify-update \
             -H "x-admin-push-key: ${{ secrets.ADMIN_PUSH_KEY }}"
