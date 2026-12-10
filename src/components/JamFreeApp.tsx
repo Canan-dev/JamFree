@@ -1692,29 +1692,6 @@ export function JamFreeApp() {
             {clockLabel && <span>{clockLabel}</span>}
           </div>
 
-          {updateAvailable && (
-            <motion.button
-              type="button"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => void applyUpdate()}
-              disabled={updating}
-              aria-label="Update app to latest version"
-              {...glassHandlers}
-              className="liquid-glass-pill liquid-glass-interactive flex min-h-[36px] shrink-0 items-center gap-1 !border-[#38bdf8]/60 !bg-[#0ea5e9]/20 px-2.5 py-1.5 text-xs font-semibold text-[#bae6fd] shadow-[0_0_16px_rgba(56,189,248,0.35)] transition hover:!bg-[#0ea5e9]/30 sm:min-h-[38px] sm:gap-1.5 sm:px-3"
-            >
-              <ArrowUpCircle
-                className={`relative z-10 h-4 w-4 shrink-0 text-[#38bdf8] ${
-                  updating ? 'animate-spin' : 'animate-pulse'
-                }`}
-              />
-              <span className="relative z-10 whitespace-nowrap">
-                {updating ? 'Updating…' : 'Update App'}
-              </span>
-            </motion.button>
-          )}
-
           <motion.button
             type="button"
             whileTap={{ scale: 0.95 }}
@@ -1776,11 +1753,11 @@ export function JamFreeApp() {
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {updateAvailable && (
-          <div className="pointer-events-none absolute left-0 right-0 top-3 z-40 flex justify-center px-3">
+          <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-[900] flex justify-center">
             <motion.div
-              initial={{ opacity: 0, y: -12 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+              className="pointer-events-auto mx-auto flex w-[calc(100%-24px)] max-w-md items-center justify-between gap-2.5 rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <ArrowUpCircle
