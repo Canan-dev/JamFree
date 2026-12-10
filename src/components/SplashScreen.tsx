@@ -27,7 +27,7 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
 
   useEffect(() => {
     if (!visible) return;
-    const minTimer = window.setTimeout(() => setMinElapsed(true), 2200);
+    const minTimer = window.setTimeout(() => setMinElapsed(true), 1800);
     const maxTimer = window.setTimeout(() => {
       try {
         sessionStorage.setItem(SPLASH_KEY, '1');
@@ -35,7 +35,7 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
         // ignore
       }
       setVisible(false);
-    }, 3500);
+    }, 2200);
 
     return () => {
       window.clearTimeout(minTimer);
@@ -64,7 +64,7 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
           key="jamfree-splash"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.35, ease: 'easeOut' } }}
-          className="fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col items-center justify-center bg-[#090b0e] px-6 text-center"
+          className="fixed inset-0 z-[9999] flex h-[100dvh] w-full flex-col items-center justify-center bg-[#0A0F1C] px-6 text-center"
           aria-label="Loading JamFree"
         >
           <motion.div

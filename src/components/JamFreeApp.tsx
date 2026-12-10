@@ -33,6 +33,7 @@ import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SavedRushHourRoutesCard } from '@/components/SavedRushHourRoutesCard';
+import { SplashScreen } from '@/components/SplashScreen';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
@@ -1639,11 +1640,12 @@ export function JamFreeApp() {
   );
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
+    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
+      <SplashScreen dataReady={!loading} />
 
       {/* Top Navigation Bar */}
-      <header className="liquid-glass-header pt-safe relative z-30 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 sm:gap-2 sm:px-3 md:px-5">
-        <div className="relative z-10 flex min-w-0 shrink items-center gap-2 sm:gap-2.5">
+      <header className="liquid-glass-header pt-safe relative z-20 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 opacity-100 sm:gap-2 sm:px-3 md:px-5">
+        <div className="relative z-20 flex min-w-0 shrink items-center gap-2 opacity-100 sm:gap-2.5">
           <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-[#fa0001] shadow-sm sm:h-9 sm:w-9">
             <Image
               src="/logo.png?v=2"
@@ -1685,7 +1687,7 @@ export function JamFreeApp() {
         </div>
 
         {/* Right Controls: Live clock, Driver Mode, Refresh */}
-        <div className="relative z-10 flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
+        <div className="relative z-20 flex shrink-0 flex-nowrap items-center gap-1.5 opacity-100 sm:gap-2">
           <div className="hidden items-center gap-1.5 px-2 text-xs text-[var(--lg-text-muted)] xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             <span className="font-medium text-[var(--lg-text)]">Live</span>
@@ -1753,7 +1755,7 @@ export function JamFreeApp() {
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {updateAvailable && (
-          <div className="pointer-events-none absolute bottom-3 left-0 right-0 z-[900] flex justify-center">
+          <div className="pointer-events-none absolute bottom-[76px] left-0 right-0 z-[900] flex justify-center lg:bottom-3">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -2081,11 +2083,8 @@ export function JamFreeApp() {
         onOpenProModal={() => openProModal('upgrade')}
       />
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Slim floating pill near bottom edge */}
-      <div
-        className="z-20 mx-3 mt-1 shrink-0 lg:hidden"
-        style={{ marginBottom: 'calc(env(safe-area-inset-bottom, 0px) * 0.35 + 8px)' }}
-      >
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating pill at bottom: 10px with no wrapper bar */}
+      <div className="fixed bottom-[10px] left-3 right-3 z-30 lg:hidden">
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
           fullWidth
