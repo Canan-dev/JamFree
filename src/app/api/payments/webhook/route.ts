@@ -74,6 +74,18 @@ export async function POST(req: NextRequest) {
       { status: 503 }
     );
   }
+  if (
+    [...webhookSecret].some((ch) => ch.charCodeAt(0) > 255) ||
+    [...marzCredentials].some((ch) => ch.charCodeAt(0) > 255)
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          'Server configuration error: MarzPay env var contains invalid or masked characters.',
+      },
+      { status: 500 }
+    );
+  }
 
   const token = req.nextUrl.searchParams.get('token')?.trim() ?? '';
   if (!verifyWebhookToken(token, webhookSecret)) {

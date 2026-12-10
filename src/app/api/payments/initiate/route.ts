@@ -24,6 +24,13 @@ const MARZPAY_COLLECT_URL = 'https://wallet.wearemarz.com/api/v1/collect-money';
 
 export const maxDuration = 60;
 
+function hasNonByteStringChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 255) return true;
+  }
+  return false;
+}
+
 export async function POST(req: NextRequest) {
   const marzCredentials = process.env.MARZPAY_API_CREDENTIALS?.trim();
   const webhookSecret = process.env.MARZPAY_WEBHOOK_SECRET?.trim();
@@ -31,6 +38,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'MarzPay payments are not configured on the server yet.' },
       { status: 503 }
+    );
+  }
+  if (hasNonByteStringChar(marzCredentials)) {
+    return NextResponse.json(
+      {
+        error:
+          'Server configuration error: MARZPAY_API_CREDENTIALS contains invalid or masked characters (e.g. "•"). Please re-paste the plain-text Base64 credentials in Vercel.',
+      },
+      { status: 500 }
+    );
+  }
+  if (hasNonByteStringChar(webhookSecret)) {
+    return NextResponse.json(
+      {
+        error:
+          'Server configuration error: MARZPAY_WEBHOOK_SECRET contains invalid or masked characters (e.g. "•"). Please re-paste the plain-text secret in Vercel.',
+      },
+      { status: 500 }
     );
   }
 
