@@ -6,9 +6,9 @@ const POLL_INTERVAL_MS = 45_000; // 45 seconds
 
 export function usePwaUpdate() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [updating, setUpdating] = useState(false);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
-  const reloadingRef = useRef(false);
   const initialVersionRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -17,18 +17,45 @@ export function usePwaUpdate() {
     let cancelled = false;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+    const markUpdateAvailable = () => {
+      if (cancelled) return;
+      setUpdateAvailable(true);
+      setDismissed(false);
+    };
+
+    // Detect ?updateAvailable=1 (or legacy ?checkUpdate=true) from push notification click
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (
+        params.get('updateAvailable') === '1' ||
+        params.get('checkUpdate') === 'true'
+      ) {
+        markUpdateAvailable();
+        params.delete('updateAvailable');
+        params.delete('checkUpdate');
+        const nextSearch = params.toString();
+        const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+
     const attachWorkerListeners = (reg: ServiceWorkerRegistration) => {
       registrationRef.current = reg;
 
       if (reg.waiting) {
-        setUpdateAvailable(true);
+        markUpdateAvailable();
       }
 
       if (reg.installing) {
         const worker = reg.installing;
         worker.onstatechange = () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-            setUpdateAvailable(true);
+          if (
+            worker.state === 'installed' &&
+            navigator.serviceWorker.controller
+          ) {
+            markUpdateAvailable();
           }
         };
       }
@@ -42,7 +69,7 @@ export function usePwaUpdate() {
             newWorker.state === 'installed' &&
             navigator.serviceWorker.controller
           ) {
-            setUpdateAvailable(true);
+            markUpdateAvailable();
           }
         };
       };
@@ -58,7 +85,7 @@ export function usePwaUpdate() {
         if (initialVersionRef.current === null) {
           initialVersionRef.current = data.version;
         } else if (initialVersionRef.current !== data.version) {
-          setUpdateAvailable(true);
+          markUpdateAvailable();
         }
       } catch {
         // Ignore offline/network errors
@@ -72,7 +99,8 @@ export function usePwaUpdate() {
       try {
         const existing = await navigator.serviceWorker.getRegistration();
         if (cancelled) return;
-        const reg = existing ?? (await navigator.serviceWorker.register('/sw.js'));
+        const reg =
+          existing ?? (await navigator.serviceWorker.register('/sw.js'));
         if (cancelled) return;
 
         attachWorkerListeners(reg);
@@ -80,7 +108,7 @@ export function usePwaUpdate() {
         if (navigator.onLine) {
           await reg.update().catch(() => {});
           if (!cancelled && reg.waiting) {
-            setUpdateAvailable(true);
+            markUpdateAvailable();
           }
         }
       } catch {
@@ -94,15 +122,6 @@ export function usePwaUpdate() {
       }
     };
 
-    const handleControllerChange = () => {
-      if (reloadingRef.current) return;
-      reloadingRef.current = true;
-      window.location.reload();
-    };
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
-    }
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
 
@@ -121,10 +140,11 @@ export function usePwaUpdate() {
       }
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
-      }
     };
+  }, []);
+
+  const dismissUpdate = useCallback(() => {
+    setDismissed(true);
   }, []);
 
   const applyUpdate = useCallback(async () => {
@@ -138,13 +158,18 @@ export function usePwaUpdate() {
       const waiting = reg?.waiting;
 
       if (waiting) {
+        let reloaded = false;
+        const reloadOnce = () => {
+          if (reloaded) return;
+          reloaded = true;
+          window.location.reload();
+        };
+
+        navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, {
+          once: true,
+        });
         waiting.postMessage({ type: 'SKIP_WAITING' });
-        window.setTimeout(() => {
-          if (!reloadingRef.current) {
-            reloadingRef.current = true;
-            window.location.reload();
-          }
-        }, 1200);
+        window.setTimeout(reloadOnce, 1200);
         return;
       }
 
@@ -152,12 +177,16 @@ export function usePwaUpdate() {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
-      reloadingRef.current = true;
       window.location.reload();
     } catch {
       window.location.reload();
     }
   }, []);
 
-  return { updateAvailable, updating, applyUpdate };
+  return {
+    updateAvailable: updateAvailable && !dismissed,
+    updating,
+    applyUpdate,
+    dismissUpdate,
+  };
 }

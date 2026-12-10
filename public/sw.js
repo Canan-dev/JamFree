@@ -31,7 +31,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let title = 'JamFree Update Available 🚀';
   let body = 'New Kampala traffic routes & features are ready. Tap to update!';
-  let url = '/?checkUpdate=true';
+  let url = '/?updateAvailable=1';
 
   if (event.data) {
     try {
@@ -58,7 +58,8 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl =
-    (event.notification.data && event.notification.data.url) || '/?checkUpdate=true';
+    (event.notification.data && event.notification.data.url) ||
+    '/?updateAvailable=1';
 
   event.waitUntil(
     (async () => {

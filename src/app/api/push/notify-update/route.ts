@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
   const payload = JSON.stringify({
     title: 'JamFree Update Available 🚀',
     body: 'New Kampala traffic routes & features are ready. Tap to update!',
-    url: '/?checkUpdate=true',
+    url: '/?updateAvailable=1',
   });
 
   const expiredEndpoints: string[] = [];

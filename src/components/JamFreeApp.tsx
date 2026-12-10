@@ -83,7 +83,8 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function JamFreeApp() {
-  const { updateAvailable, updating, applyUpdate } = usePwaUpdate();
+  const { updateAvailable, updating, applyUpdate, dismissUpdate } =
+    usePwaUpdate();
   const [corridors, setCorridors] = useState<Corridor[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -1774,6 +1775,44 @@ export function JamFreeApp() {
 
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {updateAvailable && (
+          <div className="pointer-events-none absolute left-0 right-0 top-3 z-40 flex justify-center px-3">
+            <motion.div
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <ArrowUpCircle
+                  className={`h-4 w-4 shrink-0 text-[#38bdf8] ${
+                    updating ? 'animate-spin' : 'animate-pulse'
+                  }`}
+                />
+                <span className="truncate text-xs font-semibold text-white">
+                  New JamFree update ready
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={updating}
+                  onClick={() => void applyUpdate()}
+                  className="rounded-xl bg-[#38bdf8] px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-[#7dd3fc] disabled:opacity-60"
+                >
+                  {updating ? 'Updating…' : 'Update Now'}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissUpdate}
+                  aria-label="Dismiss update banner"
+                  className="rounded-lg p-1 text-[#9ca3af] transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
         {showIosInstallBanner && (
           <div className="z-20 flex shrink-0 items-center justify-between gap-2.5 border-b border-[#38bdf8]/30 bg-[#0ea5e9]/15 px-3 py-2 text-xs text-[#e0f2fe] md:px-5">
             <div className="flex min-w-0 items-center gap-2">
