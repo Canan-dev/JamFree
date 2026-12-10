@@ -22,6 +22,8 @@ import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
 const ORDER_TTL_SECONDS = 2 * 60 * 60;
 const MARZPAY_COLLECT_URL = 'https://wallet.wearemarz.com/api/v1/collect-money';
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const marzCredentials = process.env.MARZPAY_API_CREDENTIALS?.trim();
   const webhookSecret = process.env.MARZPAY_WEBHOOK_SECRET?.trim();
@@ -166,18 +168,22 @@ export async function POST(req: NextRequest) {
       String(marzData.status ?? '').toLowerCase() === 'failed';
 
     if (!marzRes.ok || explicitFailure) {
+      const targetLabel = relayBaseUrl ? 'MARZPAY_RELAY_URL' : 'wallet.wearemarz.com';
       console.error(
-        `MarzPay collect-money error (HTTP ${marzRes.status}):`,
+        `MarzPay collect-money error via ${targetLabel} (HTTP ${marzRes.status}):`,
         rawText
       );
       const specificError =
         marzData.error ||
         marzData.message ||
         marzData.details ||
-        (rawText && rawText.length < 300 ? rawText : '') ||
-        `MarzPay returned HTTP ${marzRes.status}`;
+        (rawText ? rawText.slice(0, 500) : 'Empty response');
       return NextResponse.json(
-        { error: specificError },
+        {
+          error: `${targetLabel} HTTP ${marzRes.status}: ${specificError}`,
+          statusCode: marzRes.status,
+          upstreamError: specificError,
+        },
         { status: marzRes.ok ? 502 : marzRes.status }
       );
     }
@@ -189,9 +195,17 @@ export async function POST(req: NextRequest) {
     setSessionCookie(res, e164Phone);
     return res;
   } catch (err) {
-    console.error('MarzPay network error:', err);
+    const targetLabel = relayBaseUrl ? 'MARZPAY_RELAY_URL' : 'wallet.wearemarz.com';
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const causeMsg =
+      err instanceof Error && err.cause instanceof Error
+        ? ` (${err.cause.message})`
+        : '';
+    console.error(`MarzPay network error (${targetLabel}):`, err);
     return NextResponse.json(
-      { error: 'Payment gateway unreachable. Please try again.' },
+      {
+        error: `Payment gateway error (${targetLabel}): ${errMsg}${causeMsg}`,
+      },
       { status: 502 }
     );
   }

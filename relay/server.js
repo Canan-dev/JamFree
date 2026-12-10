@@ -59,7 +59,9 @@ app.post('/collect-money', requireRelaySecret, async (req, res) => {
     return await forwardMarzResponse(upstreamRes, res);
   } catch (err) {
     console.error('Relay /collect-money error:', err);
-    return res.status(502).json({ error: 'Upstream MarzPay request failed' });
+    return res.status(502).json({
+      error: `Upstream MarzPay request failed: ${err instanceof Error ? err.message : String(err)}`,
+    });
   }
 });
 
