@@ -634,15 +634,7 @@ export default function KampalaMap({
         },
         paint: {
           'line-color': '#0040DD',
-          'line-width': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            11,
-            9,
-            16,
-            12,
-          ],
+          'line-width': 9,
           'line-opacity': 0.95,
         },
       });
@@ -657,15 +649,7 @@ export default function KampalaMap({
         },
         paint: {
           'line-color': '#0A84FF',
-          'line-width': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            11,
-            6,
-            16,
-            8,
-          ],
+          'line-width': 5.5,
           'line-opacity': 1,
         },
       });

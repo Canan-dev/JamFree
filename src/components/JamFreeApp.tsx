@@ -758,11 +758,14 @@ export function JamFreeApp() {
       if (active) {
         setRouteState({
           destId,
-          coords: [],
+          coords: [
+            [originLng, originLat],
+            [destLng, destLat],
+          ],
           alternatives: [],
           distanceKm: null,
           offlineError:
-            'Road routing is unavailable offline. Showing corridor traffic estimates.',
+            'Road routing is unavailable offline. Showing direct route.',
         });
       }
     };
