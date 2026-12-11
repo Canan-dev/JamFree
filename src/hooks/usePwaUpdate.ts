@@ -2,7 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { APP_VERSION, INSTALLED_VERSION_STORAGE_KEY } from '@/lib/version';
+import {
+  APP_VERSION,
+  CLIENT_BUILD_ID,
+  INSTALLED_VERSION_STORAGE_KEY,
+} from '@/lib/version';
 
 const POLL_INTERVAL_MS = 45_000; // 45 seconds
 const LEGACY_APP_VERSION_KEY = 'jamfree_app_version';
@@ -46,12 +50,12 @@ export function usePwaUpdate() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateCheckMessage, setUpdateCheckMessage] = useState<string | null>(null);
   const [installedVersion, setInstalledVersion] = useState<string>(() => {
-    if (typeof window === 'undefined') return APP_VERSION;
-    return readSavedVersion() ?? APP_VERSION;
+    if (typeof window === 'undefined') return CLIENT_BUILD_ID;
+    return readSavedVersion() ?? CLIENT_BUILD_ID;
   });
-  const [latestVersion, setLatestVersion] = useState<string>(APP_VERSION);
+  const [latestVersion, setLatestVersion] = useState<string>(CLIENT_BUILD_ID);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
-  const latestVersionRef = useRef<string>(APP_VERSION);
+  const latestVersionRef = useRef<string>(CLIENT_BUILD_ID);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -62,20 +66,13 @@ export function usePwaUpdate() {
     const hadControllerOnMount =
       'serviceWorker' in navigator && Boolean(navigator.serviceWorker.controller);
     const savedOnMount = readSavedVersion();
-    const effectiveInstalled = savedOnMount ?? APP_VERSION;
-    if (!savedOnMount) {
-      writeSavedVersion(APP_VERSION);
-    }
+    const effectiveInstalled = savedOnMount ?? CLIENT_BUILD_ID;
 
     const isExistingInstall = hadControllerOnMount || Boolean(savedOnMount);
 
     const markUpdateAvailable = (targetVersion?: string) => {
       if (cancelled || !isExistingInstall) return;
       const nextVer = targetVersion ?? latestVersionRef.current;
-      const currentInstalled = readSavedVersion() ?? APP_VERSION;
-      if (nextVer && currentInstalled === nextVer) {
-        return;
-      }
       if (nextVer) {
         latestVersionRef.current = nextVer;
         setLatestVersion(nextVer);
@@ -120,10 +117,7 @@ export function usePwaUpdate() {
         worker.postMessage({ type: 'SKIP_WAITING' });
         return;
       }
-      const currentInstalled = readSavedVersion() ?? APP_VERSION;
-      if (latestVersionRef.current !== currentInstalled) {
-        markUpdateAvailable(latestVersionRef.current);
-      }
+      markUpdateAvailable(latestVersionRef.current);
     };
 
     const attachWorkerListeners = (reg: ServiceWorkerRegistration) => {
@@ -178,12 +172,15 @@ export function usePwaUpdate() {
 
         const saved = readSavedVersion();
         if (!saved) {
+          // Brand-new first install: silently record server version, never prompt
           writeSavedVersion(data.version);
           setInstalledVersion(data.version);
-        } else if (saved !== data.version) {
+        } else if (
+          data.version !== saved ||
+          data.version !== CLIENT_BUILD_ID
+        ) {
           markUpdateAvailable(data.version);
-        } else {
-          // Device is already on the latest version — ensure no fake update banner is shown
+        } else if (!registrationRef.current?.waiting) {
           setUpdateAvailable(false);
         }
       } catch {
@@ -223,6 +220,12 @@ export function usePwaUpdate() {
 
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
+    const handleSwMessage = () => {
+      void checkForUpdates();
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
 
     void checkForUpdates();
 
@@ -239,6 +242,9 @@ export function usePwaUpdate() {
       }
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
   }, []);
 
@@ -276,7 +282,10 @@ export function usePwaUpdate() {
       if (res.ok) {
         const data = (await res.json()) as { version?: string };
         const serverVersion = data.version?.trim();
-        if (serverVersion && serverVersion !== installedVersion) {
+        if (
+          serverVersion &&
+          (serverVersion !== installedVersion || serverVersion !== CLIENT_BUILD_ID)
+        ) {
           foundUpdate = true;
           latestVersionRef.current = serverVersion;
           setLatestVersion(serverVersion);
@@ -296,9 +305,9 @@ export function usePwaUpdate() {
 
   const applyUpdate = useCallback(async () => {
     setUpdating(true);
-    setUpdateProgress(8);
+    setUpdateProgress(10);
 
-    const targetVersion = latestVersionRef.current || APP_VERSION;
+    let targetVersion = latestVersionRef.current || CLIENT_BUILD_ID;
 
     try {
       const reg =
@@ -308,7 +317,19 @@ export function usePwaUpdate() {
           : undefined);
       const waiting = reg?.waiting;
 
-      setUpdateProgress(22);
+      setUpdateProgress(25);
+
+      // Clear old Service Worker caches so fresh assets load immediately
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        try {
+          const keys = await window.caches.keys();
+          await Promise.all(keys.map((key) => window.caches.delete(key)));
+        } catch {
+          // Ignore cache clear errors
+        }
+      }
+
+      setUpdateProgress(48);
 
       if (waiting) {
         await new Promise<void>((resolve) => {
@@ -326,33 +347,51 @@ export function usePwaUpdate() {
         });
       }
 
-      setUpdateProgress(52);
+      setUpdateProgress(72);
 
-      // Pre-warm updated shell & version endpoint cleanly in the background
-      await Promise.allSettled([
+      // Fetch latest version & pre-warm updated shell cleanly
+      const [versionRes] = await Promise.allSettled([
+        fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(3500) }),
         fetch('/', { cache: 'reload', signal: AbortSignal.timeout(3500) }),
         fetch('/manifest.json', { cache: 'reload', signal: AbortSignal.timeout(3500) }),
-        fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(3500) }),
       ]);
 
-      setUpdateProgress(84);
-      await sleep(180);
+      if (versionRes.status === 'fulfilled' && versionRes.value.ok) {
+        try {
+          const vData = (await versionRes.value.json()) as { version?: string };
+          if (vData.version) {
+            targetVersion = vData.version;
+          }
+        } catch {
+          // ignore JSON parse error
+        }
+      }
+
+      setUpdateProgress(90);
+      await sleep(150);
 
       writeSavedVersion(targetVersion);
       setInstalledVersion(targetVersion);
       setUpdateProgress(100);
 
-      router.refresh();
-      await sleep(420);
-
+      await sleep(320);
       setUpdateAvailable(false);
       setDismissed(false);
+
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      } else {
+        router.refresh();
+      }
     } catch {
       writeSavedVersion(targetVersion);
       setInstalledVersion(targetVersion);
       setUpdateProgress(100);
-      await sleep(300);
+      await sleep(260);
       setUpdateAvailable(false);
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      }
     } finally {
       setUpdating(false);
       setUpdateProgress(0);

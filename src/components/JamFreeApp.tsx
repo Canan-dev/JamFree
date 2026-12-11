@@ -1631,7 +1631,10 @@ export function JamFreeApp() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/35 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
-              JamFree v{installedVersion}
+              JamFree{' '}
+              {installedVersion.length > 14
+                ? `(${installedVersion.slice(0, 7)})`
+                : `v${installedVersion}`}
             </span>
             <button
               type="button"
@@ -1880,7 +1883,7 @@ export function JamFreeApp() {
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-white">
                 <span className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
-                  <span>Updating JamFree to v{latestVersion}...</span>
+                  <span>Updating JamFree…</span>
                 </span>
                 <span className="font-mono text-[#38bdf8]">{updateProgress}%</span>
               </div>
@@ -1914,10 +1917,12 @@ export function JamFreeApp() {
                 <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-white">
-                    New Update Available
+                    New Update Ready
                   </p>
                   <p className="truncate text-[10px] text-[#7dd3fc]">
-                    JamFree v{latestVersion} ready
+                    {latestVersion.length > 14
+                      ? `Build ${latestVersion.slice(0, 7)}`
+                      : `JamFree v${latestVersion}`}
                   </p>
                 </div>
               </div>

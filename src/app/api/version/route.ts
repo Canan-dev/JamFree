@@ -1,18 +1,22 @@
-import { NextResponse } from 'next/server';
+import { connection, NextResponse } from 'next/server';
 import { APP_VERSION } from '@/lib/version';
 
-const SERVER_BOOT_ID =
-  process.env.VERCEL_GIT_COMMIT_SHA ??
-  process.env.VERCEL_DEPLOYMENT_ID ??
-  process.env.NEXT_BUILD_ID ??
-  `local-${Math.floor(Date.now() / 60_000)}`;
-
 export async function GET() {
+  await connection();
+
+  const version =
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.NEXT_PUBLIC_BUILD_ID ||
+    APP_VERSION;
+
   return NextResponse.json(
-    { version: APP_VERSION, buildId: SERVER_BOOT_ID },
+    {
+      version,
+      timestamp: Date.now(),
+    },
     {
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'Cache-Control': 'no-store, max-age=0',
       },
     }
   );

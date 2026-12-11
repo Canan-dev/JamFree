@@ -30,8 +30,16 @@ const securityHeaders = [
   },
 ];
 
+const BUILD_ID =
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  process.env.NEXT_PUBLIC_BUILD_ID ||
+  `build-${Date.now()}`;
+
 const nextConfig: NextConfig = {
   /* config options here */
+  env: {
+    NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+  },
   devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
