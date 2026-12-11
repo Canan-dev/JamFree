@@ -35,8 +35,6 @@ export function FloatingSearchPill({
   useEffect(() => {
     const trimmed = query.trim();
     if (!open || trimmed.length < 2) {
-      setResults([]);
-      setSearching(false);
       return;
     }
 
@@ -136,7 +134,12 @@ export function FloatingSearchPill({
             onSearchFocus?.();
           }}
           onChange={(e) => {
-            setQuery(e.target.value);
+            const next = e.target.value;
+            setQuery(next);
+            if (next.trim().length < 2) {
+              setResults([]);
+              setSearching(false);
+            }
             setOpen(true);
           }}
           placeholder={destination ? `To: ${destination.name}` : 'Where to?'}

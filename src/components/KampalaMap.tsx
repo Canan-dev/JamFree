@@ -268,6 +268,8 @@ export default function KampalaMap({
   const locateRequestedAtRef = useRef<number>(0);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const userConeRef = useRef<HTMLDivElement | null>(null);
+  const buildingLayerIdsRef = useRef<string[]>([]);
+  const roadLineLayerIdsRef = useRef<string[]>([]);
 
   const corridorsRef = useRef(corridors);
   const selectedCorridorIdRef = useRef(selectedCorridorId);
@@ -355,24 +357,24 @@ export default function KampalaMap({
       setBearing(Math.round(map.getBearing()));
     });
 
-    const handleUserMapGesture = (e: { originalEvent?: Event }) => {
-      if (!e.originalEvent) return;
+    const stopFollowingOnUserGesture = () => {
       shouldCenterOnUserRef.current = false;
+      locateRequestedAtRef.current = 0;
       if (isFollowingUserRef.current) {
         updateFollowingUser(false);
       }
     };
 
+    const handleUserMapGesture = (e: { originalEvent?: Event }) => {
+      if (!e.originalEvent) return;
+      stopFollowingOnUserGesture();
+    };
+
     map.on('dragstart', handleUserMapGesture);
     map.on('zoomstart', handleUserMapGesture);
-
-    // If the user manually drags or zooms the map, stop auto-centering on GPS updates
-    map.on('dragstart', () => {
-      shouldCenterOnUserRef.current = false;
-    });
-    map.on('wheel', () => {
-      shouldCenterOnUserRef.current = false;
-    });
+    map.on('movestart', handleUserMapGesture);
+    map.on('touchstart', stopFollowingOnUserGesture);
+    map.on('wheel', stopFollowingOnUserGesture);
 
     // Suppress transient/aborted tile fetch errors so Next.js dev overlay is not triggered
     map.on('error', (e) => {
@@ -397,42 +399,41 @@ export default function KampalaMap({
       // Find first road/transportation layer so satellite imagery sits UNDER roads & labels
       const style = map.getStyle();
       let firstRoadLayerId: string | undefined;
-      if (style?.layers) {
-        let buildingSource: string | null = null;
-        let buildingSourceLayer: string | undefined;
-        let firstExtrusionId: string | undefined;
+      const detectedBuildingIds: string[] = [];
+      const detectedRoadLineIds: string[] = [];
 
+      if (style?.layers) {
         for (const layer of style.layers) {
-          if (
-            !firstRoadLayerId &&
-            'source-layer' in layer &&
-            layer['source-layer'] === 'transportation'
-          ) {
+          const isTransportLayer =
+            'source-layer' in layer && layer['source-layer'] === 'transportation';
+
+          if (!firstRoadLayerId && isTransportLayer) {
             firstRoadLayerId = layer.id;
           }
+
+          // Hide all vector building footprints and 3D extrusions in Satellite view
           if (
             layer.type === 'fill-extrusion' ||
-            layer.id.includes('building-3d')
+            layer.id.includes('building')
           ) {
-            if (!firstExtrusionId && 'source' in layer) {
-              firstExtrusionId = layer.id;
-              buildingSource = layer.source as string;
-              buildingSourceLayer =
-                'source-layer' in layer
-                  ? (layer['source-layer'] as string)
-                  : undefined;
-            }
-            if (layer.type === 'fill-extrusion') {
-              try {
-                map.setLayerZoomRange(layer.id, 15, 21);
-                map.setPaintProperty(layer.id, 'fill-extrusion-color', '#ded7cb');
-                map.setPaintProperty(layer.id, 'fill-extrusion-opacity', 0.45);
-                map.setPaintProperty(layer.id, 'fill-extrusion-vertical-gradient', true);
-              } catch {
-                // ignore if style layer is read-only
-              }
+            detectedBuildingIds.push(layer.id);
+            try {
+              map.setLayoutProperty(layer.id, 'visibility', 'none');
+            } catch {
+              // ignore if style layer is read-only
             }
           }
+
+          // Make non-traffic road overlay lines thinner and softer so they blend into satellite
+          if (isTransportLayer && layer.type === 'line') {
+            detectedRoadLineIds.push(layer.id);
+            try {
+              map.setPaintProperty(layer.id, 'line-opacity', 0.5);
+            } catch {
+              // ignore if style layer is read-only
+            }
+          }
+
           // Crisp, readable road-name & landmark labels over satellite imagery
           if (layer.type === 'symbol') {
             try {
@@ -445,46 +446,9 @@ export default function KampalaMap({
             }
           }
         }
-
-        if (buildingSource && !map.getLayer('jamfree-buildings-2d')) {
-          map.addLayer(
-            {
-              id: 'jamfree-buildings-2d',
-              type: 'fill',
-              source: buildingSource,
-              ...(buildingSourceLayer
-                ? { 'source-layer': buildingSourceLayer }
-                : {}),
-              minzoom: 13.5,
-              maxzoom: 15.4,
-              paint: {
-                'fill-color': '#e2ddd4',
-                'fill-opacity': 0.9,
-              },
-            },
-            firstExtrusionId
-          );
-
-          map.addLayer(
-            {
-              id: 'jamfree-buildings-2d-outline',
-              type: 'line',
-              source: buildingSource,
-              ...(buildingSourceLayer
-                ? { 'source-layer': buildingSourceLayer }
-                : {}),
-              minzoom: 14,
-              maxzoom: 15.4,
-              paint: {
-                'line-color': '#b8b1a4',
-                'line-width': 1,
-                'line-opacity': 0.85,
-              },
-            },
-            firstExtrusionId
-          );
-        }
       }
+      buildingLayerIdsRef.current = detectedBuildingIds;
+      roadLineLayerIdsRef.current = detectedRoadLineIds;
 
       // High-resolution Esri World Imagery Satellite layer with warm, eye-friendly grading
       map.addSource('jamfree-satellite', {
@@ -669,17 +633,17 @@ export default function KampalaMap({
           'line-cap': 'round',
         },
         paint: {
-          'line-color': '#1e3a8a',
+          'line-color': '#0040DD',
           'line-width': [
             'interpolate',
             ['linear'],
             ['zoom'],
             11,
-            7,
+            9,
             16,
             12,
           ],
-          'line-opacity': 0.9,
+          'line-opacity': 0.95,
         },
       });
 
@@ -692,13 +656,13 @@ export default function KampalaMap({
           'line-cap': 'round',
         },
         paint: {
-          'line-color': '#3B82F6',
+          'line-color': '#0A84FF',
           'line-width': [
             'interpolate',
             ['linear'],
             ['zoom'],
             11,
-            4.5,
+            6,
             16,
             8,
           ],
@@ -862,10 +826,12 @@ export default function KampalaMap({
 
     return () => {
       mapLoadedRef.current = false;
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [updateFollowingUser]);
 
   // Update corridor GeoJSON whenever status or selection changes
   useEffect(() => {
@@ -927,12 +893,13 @@ export default function KampalaMap({
     src?.setData(buildPlacesGeoJson(nearbyPlaces));
   }, [nearbyPlaces]);
 
-  // Update satellite hybrid opacity based on satelliteMode ('auto' | 'on' | 'off')
+  // Update satellite hybrid opacity & vector building/road visibility based on satelliteMode
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current || !map.getLayer('jamfree-satellite-layer')) {
       return;
     }
+    const isVectorOnly = satelliteMode === 'off';
     if (satelliteMode === 'on') {
       map.setPaintProperty('jamfree-satellite-layer', 'raster-opacity', 1);
     } else if (satelliteMode === 'off') {
@@ -947,6 +914,30 @@ export default function KampalaMap({
         14.6,
         1,
       ]);
+    }
+
+    for (const id of buildingLayerIdsRef.current) {
+      if (map.getLayer(id)) {
+        try {
+          map.setLayoutProperty(
+            id,
+            'visibility',
+            isVectorOnly ? 'visible' : 'none'
+          );
+        } catch {
+          // ignore read-only layers
+        }
+      }
+    }
+
+    for (const id of roadLineLayerIdsRef.current) {
+      if (map.getLayer(id)) {
+        try {
+          map.setPaintProperty(id, 'line-opacity', isVectorOnly ? 0.9 : 0.5);
+        } catch {
+          // ignore read-only layers
+        }
+      }
     }
   }, [satelliteMode]);
 
@@ -997,7 +988,7 @@ export default function KampalaMap({
     routeSrc?.setData(buildRouteGeoJson(routeCoordinates));
     destSrc?.setData(buildDestinationGeoJson(destination));
 
-    // Keep route and pins visibly above base/traffic layers
+    // Keep route and destination pins strictly at the highest z-index above satellite, labels & traffic
     for (const layerId of [
       'jamfree-alt-routes-line',
       'jamfree-route-casing',
@@ -1005,8 +996,6 @@ export default function KampalaMap({
       'jamfree-destination-halo',
       'jamfree-destination-pin',
       'jamfree-destination-label',
-      'jamfree-user-halo',
-      'jamfree-user-dot',
     ]) {
       if (map.getLayer(layerId)) {
         map.moveLayer(layerId);
@@ -1026,6 +1015,7 @@ export default function KampalaMap({
       lastFittedRouteKeyRef.current = routeKey;
       lastFlownDestIdRef.current = destination.id;
       shouldCenterOnUserRef.current = false;
+      updateFollowingUser(false);
       const bounds = new maplibregl.LngLatBounds(
         normalizedRoute[0],
         normalizedRoute[0]
@@ -1043,9 +1033,9 @@ export default function KampalaMap({
 
     if (lastFlownDestIdRef.current !== destination.id) {
       lastFlownDestIdRef.current = destination.id;
-      const raf = window.requestAnimationFrame(() => updateFollowingUser(true));
+      shouldCenterOnUserRef.current = false;
+      updateFollowingUser(false);
       if (routeOrigin) {
-        shouldCenterOnUserRef.current = false;
         const bounds = new maplibregl.LngLatBounds(
           [routeOrigin.lng, routeOrigin.lat],
           [destination.lng, destination.lat]
@@ -1053,14 +1043,12 @@ export default function KampalaMap({
         bounds.extend([destination.lng, destination.lat]);
         map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
       } else {
-        shouldCenterOnUserRef.current = false;
         map.flyTo({
           center: [destination.lng, destination.lat],
           zoom: 14.5,
           duration: 550,
         });
       }
-      return () => window.cancelAnimationFrame(raf);
     }
   }, [destination, routeOrigin, routeCoordinates, alternativeRoutes, updateFollowingUser]);
 
@@ -1112,13 +1100,11 @@ export default function KampalaMap({
     map.flyTo({ center: [lng, lat], zoom: 14.2, duration: 550 });
   }, [selectedCorridor, selectedCorridorId]);
 
-  // Fly to user location ONLY on initial open or right after user explicitly clicks Locate
+  // Fly to user location ONLY on initial open (before any user pan) or while explicitly following
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !userLocation) return;
-    const recentlyClickedLocate =
-      Date.now() - locateRequestedAtRef.current < 12_000;
-    if (!shouldCenterOnUserRef.current && !recentlyClickedLocate) return;
+    if (!shouldCenterOnUserRef.current && !isFollowingUserRef.current) return;
 
     const isAccurateFix =
       userLocation.isSimulated ||
@@ -1126,15 +1112,13 @@ export default function KampalaMap({
       !Number.isFinite(userLocation.accuracy) ||
       userLocation.accuracy <= 250;
 
-    // Only consume the centering flag once we get an accurate GPS fix;
-    // if a coarse fix arrived first, keep waiting so the real GPS fix still centers the map.
-    if (isAccurateFix && !recentlyClickedLocate) {
+    if (isAccurateFix && shouldCenterOnUserRef.current) {
       shouldCenterOnUserRef.current = false;
     }
 
     map.flyTo({
       center: [userLocation.lng, userLocation.lat],
-      zoom: 15.2,
+      zoom: Math.max(map.getZoom(), 15.2),
       duration: 500,
     });
   }, [userLocation]);
@@ -1178,6 +1162,13 @@ export default function KampalaMap({
     shouldCenterOnUserRef.current = true;
     updateFollowingUser(true);
     setShowLocError(true);
+    if (mapRef.current && userLocation) {
+      mapRef.current.flyTo({
+        center: [userLocation.lng, userLocation.lat],
+        zoom: Math.max(mapRef.current.getZoom(), 15.2),
+        duration: 500,
+      });
+    }
     onRequestLocation();
   };
 
