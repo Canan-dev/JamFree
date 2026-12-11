@@ -1183,7 +1183,7 @@ export default function KampalaMap({
       ref={wrapperRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-[950] h-[100dvh] min-h-[-webkit-fill-available] w-screen overflow-hidden bg-[#141921]'
+          ? 'fixed inset-0 z-[950] h-[100dvh] w-[100vw] overflow-hidden bg-[#141921]'
           : 'relative h-full w-full overflow-hidden bg-[#141921]'
       }
     >
@@ -1235,7 +1235,7 @@ export default function KampalaMap({
           onClick={toggleFullscreen}
           aria-label={isFullscreen ? 'Exit full screen map' : 'View map in full screen'}
           title={isFullscreen ? 'Exit full screen' : 'Full screen map'}
-          className="ios-liquid-glass flex h-9 w-9 items-center justify-center rounded-full text-white transition active:scale-90"
+          className="ios-liquid-glass ios-liquid-glass-btn flex h-9 w-9 items-center justify-center rounded-full text-white"
         >
           {isFullscreen ? (
             <Minimize2 className="h-4 w-4 text-[#4ade80]" />
@@ -1246,13 +1246,16 @@ export default function KampalaMap({
       </div>
 
       {/* Bottom-left Circular Compass / Heading Badge (+ Desktop Zoom) */}
-      <div className="absolute bottom-3 left-2.5 z-[400] flex items-end gap-2">
+      <div
+        className="absolute bottom-3 left-2.5 z-[400] flex items-end gap-2"
+        style={isFullscreen ? { bottom: 'max(14px, env(safe-area-inset-bottom))' } : undefined}
+      >
         <button
           type="button"
           onClick={resetNorth}
           aria-label="Reset map north"
           title={bearing !== 0 ? `Heading ${bearing}° — tap to reset north` : 'Compass (North up)'}
-          className="ios-liquid-glass flex h-10 w-10 items-center justify-center rounded-full text-white transition active:scale-90"
+          className="ios-liquid-glass ios-liquid-glass-btn flex h-10 w-10 items-center justify-center rounded-full text-white"
         >
           <Compass
             className={`h-[18px] w-[18px] transition-transform duration-200 ${
@@ -1268,7 +1271,7 @@ export default function KampalaMap({
               type="button"
               onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
               aria-label="Zoom in"
-              className="flex h-9 w-9 items-center justify-center border-b border-white/15 text-white transition hover:bg-white/10 active:scale-90"
+              className="ios-liquid-glass-btn flex h-9 w-9 items-center justify-center border-b border-white/15 text-white hover:bg-white/10"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -1276,7 +1279,7 @@ export default function KampalaMap({
               type="button"
               onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
               aria-label="Zoom out"
-              className="flex h-9 w-9 items-center justify-center text-white transition hover:bg-white/10 active:scale-90"
+              className="ios-liquid-glass-btn flex h-9 w-9 items-center justify-center text-white hover:bg-white/10"
             >
               <Minus className="h-4 w-4" />
             </button>
@@ -1285,7 +1288,10 @@ export default function KampalaMap({
       </div>
 
       {/* Bottom-right Stacked Vertical Frosted Capsule: Map Style / Satellite Toggle + Locate Me */}
-      <div className="ios-liquid-glass absolute bottom-3 right-2.5 z-[400] flex flex-col overflow-hidden rounded-full">
+      <div
+        className="ios-liquid-glass absolute bottom-3 right-2.5 z-[400] flex flex-col overflow-hidden rounded-full"
+        style={isFullscreen ? { bottom: 'max(14px, env(safe-area-inset-bottom))' } : undefined}
+      >
         <button
           type="button"
           onClick={() =>
@@ -1301,7 +1307,7 @@ export default function KampalaMap({
                 ? 'Hybrid Auto'
                 : 'Standard Vector'
           } (tap to switch)`}
-          className="flex h-10 w-10 items-center justify-center text-white transition hover:bg-white/10 active:scale-90"
+          className="ios-liquid-glass-btn flex h-10 w-10 items-center justify-center text-white hover:bg-white/10"
         >
           <Globe
             className={`h-[18px] w-[18px] ${
@@ -1325,7 +1331,7 @@ export default function KampalaMap({
               ? 'Following your live location'
               : 'Tap to recenter on my location'
           }
-          className={`flex h-10 w-10 items-center justify-center transition hover:bg-white/10 active:scale-90 ${
+          className={`ios-liquid-glass-btn flex h-10 w-10 items-center justify-center hover:bg-white/10 ${
             isFollowingUser
               ? 'text-[#007AFF]'
               : userLocation && !userLocation.isSimulated

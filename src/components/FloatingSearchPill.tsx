@@ -159,7 +159,7 @@ export function FloatingSearchPill({
               }
             }}
             aria-label="Clear destination"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 active:scale-90"
+            className="ios-liquid-glass-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -169,7 +169,7 @@ export function FloatingSearchPill({
             onClick={onVoiceAction}
             aria-label="Voice traffic briefing"
             title="Voice traffic briefing"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 active:scale-90"
+            className="ios-liquid-glass-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
           >
             <Mic className="h-3.5 w-3.5" />
           </button>

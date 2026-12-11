@@ -1749,7 +1749,7 @@ export function JamFreeApp() {
   );
 
   return (
-    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
+    <div className="relative flex h-full min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]">
       <SplashScreen dataReady={!loading} />
 
       {/* Top Navigation Bar */}
@@ -1930,7 +1930,7 @@ export function JamFreeApp() {
                 <button
                   type="button"
                   onClick={() => void applyUpdate()}
-                  className="rounded-full bg-[#38bdf8] px-3.5 py-1.5 text-xs font-bold text-[#090b0e] shadow-sm transition hover:bg-[#7dd3fc] active:scale-95"
+                  className="ios-liquid-glass-btn rounded-full bg-[#38bdf8] px-3.5 py-1.5 text-xs font-bold text-[#090b0e] shadow-sm hover:bg-[#7dd3fc]"
                 >
                   Update Now
                 </button>

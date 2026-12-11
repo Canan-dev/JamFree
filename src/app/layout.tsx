@@ -62,7 +62,7 @@ export default function RootLayout({
       </head>
       <body
         style={{ backgroundColor: '#0A0F1C' }}
-        className="h-[100dvh] min-h-[-webkit-fill-available] overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]"
+        className="h-full min-h-[100dvh] overflow-hidden bg-[#0A0F1C] text-[#f3f4f6]"
       >
         <MotionProvider>
           <PwaRegistrar />
