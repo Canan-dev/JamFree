@@ -130,9 +130,6 @@ export async function POST(req: NextRequest) {
     process.env.NARDOPAY_API_URL?.trim() ||
     'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-payment-link-api';
 
-  const e164Digits = e164Phone.replace(/\D/g, '');
-  const syntheticEmail = `${e164Digits}@pay.jamfree.app`;
-
   try {
     const nardoRes = await fetch(nardoEndpoint, {
       method: 'POST',
@@ -148,8 +145,6 @@ export async function POST(req: NextRequest) {
         amount,
         currency: 'UGX',
         description: `JamFree Pro (${planConfig.subtitle})`,
-        phone: e164Phone,
-        customer_phone: e164Phone,
         redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,
         webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
         metadata: {
@@ -235,12 +230,10 @@ export async function POST(req: NextRequest) {
           },
           body: JSON.stringify({
             link_code: linkCode,
-            customer: {
-              email: syntheticEmail,
-              phone: e164Phone,
-            },
+            amount,
+            currency: 'UGX',
             client_reference_id: reference,
-            customer_id: e164Phone,
+            order_id: reference,
             metadata: {
               orderId: reference,
               reference,
@@ -269,19 +262,6 @@ export async function POST(req: NextRequest) {
       } catch (sessionErr) {
         console.error('NardoPay create-checkout-session network error:', sessionErr);
       }
-    }
-
-    try {
-      const parsedUrl = new URL(finalCheckoutUrl);
-      if (!parsedUrl.searchParams.has('phone')) {
-        parsedUrl.searchParams.set('phone', e164Phone);
-      }
-      if (!parsedUrl.searchParams.has('customer_phone')) {
-        parsedUrl.searchParams.set('customer_phone', e164Phone);
-      }
-      finalCheckoutUrl = parsedUrl.toString();
-    } catch {
-      // Keep original URL string if URL parsing fails
     }
 
     const res = NextResponse.json({

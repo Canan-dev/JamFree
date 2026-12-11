@@ -638,10 +638,15 @@ export function ProUpgradeModal({
               <ShieldCheck className="h-4 w-4" />
               <span>
                 {submitting
-                  ? 'Sending Mobile Money Prompt…'
+                  ? 'Opening NardoPay Checkout…'
                   : 'Pay with MTN MoMo / Airtel Money'}
               </span>
             </button>
+
+            <p className="text-center text-[11px] leading-snug text-[#9ca3af]">
+              Next: Enter your name, email &amp; Mobile Money number (+256...)
+              on NardoPay to complete payment.
+            </p>
 
             <div className="pt-1 text-center">
               <button
