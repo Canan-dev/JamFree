@@ -31,6 +31,9 @@ export async function POST(req: NextRequest) {
   }
 
   const parsed = await parseJsonBodyWithLimit<{
+    fullName?: unknown;
+    name?: unknown;
+    email?: unknown;
     phone?: unknown;
     dialCode?: unknown;
     pin?: unknown;
@@ -44,6 +47,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const rawName =
+    typeof parsed.data.fullName === 'string'
+      ? parsed.data.fullName.trim()
+      : typeof parsed.data.name === 'string'
+        ? parsed.data.name.trim()
+        : '';
+  const rawEmail =
+    typeof parsed.data.email === 'string' ? parsed.data.email.trim() : '';
   const rawPhone =
     typeof parsed.data.phone === 'string' ? parsed.data.phone : '';
   const dialCode =
@@ -52,6 +63,20 @@ export async function POST(req: NextRequest) {
       : '+256';
   const rawPin = typeof parsed.data.pin === 'string' ? parsed.data.pin : '';
   const rawPlan = typeof parsed.data.plan === 'string' ? parsed.data.plan : '';
+
+  if (rawName.length < 2 || rawName.length > 80) {
+    return NextResponse.json(
+      { error: 'Enter your full name (e.g. Tamale Canan).' },
+      { status: 400 }
+    );
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) || rawEmail.length > 120) {
+    return NextResponse.json(
+      { error: 'Enter a valid email address for your receipt.' },
+      { status: 400 }
+    );
+  }
 
   const e164Phone = formatE164Phone(dialCode, rawPhone);
   if (!e164Phone) {
@@ -112,6 +137,8 @@ export async function POST(req: NextRequest) {
     reference,
     orderId: reference,
     phone: e164Phone,
+    name: rawName,
+    email: rawEmail,
     pinHash,
     plan,
     amount,
@@ -145,6 +172,8 @@ export async function POST(req: NextRequest) {
         amount,
         currency: 'UGX',
         description: `JamFree Pro (${planConfig.subtitle})`,
+        phone: e164Phone,
+        customer_phone: e164Phone,
         redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,
         webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
         metadata: {
@@ -232,12 +261,20 @@ export async function POST(req: NextRequest) {
             link_code: linkCode,
             amount,
             currency: 'UGX',
+            customer: {
+              name: rawName,
+              email: rawEmail,
+              phone: e164Phone,
+            },
             client_reference_id: reference,
             order_id: reference,
+            customer_id: e164Phone,
             metadata: {
               orderId: reference,
               reference,
               phone: e164Phone,
+              name: rawName,
+              email: rawEmail,
               plan,
             },
             success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,

@@ -62,6 +62,8 @@ export interface PendingOrderRecord {
   reference: string;
   orderId?: string;
   phone: string;
+  name?: string;
+  email?: string;
   pinHash: string;
   plan: ProPlanId;
   amount: number;

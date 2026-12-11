@@ -77,9 +77,10 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clientList) {
         if ('focus' in client) {
           await client.focus();
-          if ('navigate' in client) {
-            await client.navigate(targetUrl).catch(() => {});
-          }
+          client.postMessage({
+            type: 'JAMFREE_NOTIFICATION_CLICK',
+            url: targetUrl,
+          });
           return;
         }
       }

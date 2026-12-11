@@ -7,9 +7,11 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Mail,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  User,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -135,6 +137,8 @@ export function ProUpgradeModal({
     initialView
   );
   const [selectedPlan, setSelectedPlan] = useState<ProPlanId>('weekly');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [dialCode, setDialCode] = useState('+256');
   const [phone, setPhone] = useState(() => {
     if (!proStatus.phone) return '';
@@ -204,6 +208,16 @@ export function ProUpgradeModal({
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+    if (trimmedName.length < 2) {
+      setError('Enter your full name (e.g. Tamale Canan).');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
     const e164Phone = formatE164Phone(dialCode, phone);
     if (!e164Phone) {
       setError('Enter a valid phone number (e.g. 0768 939 806).');
@@ -215,6 +229,8 @@ export function ProUpgradeModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          fullName: trimmedName,
+          email: trimmedEmail,
           phone,
           dialCode,
           pin,
@@ -591,8 +607,40 @@ export function ProUpgradeModal({
               })}
             </div>
 
-            {/* Phone + 4-Digit PIN */}
+            {/* Full Name, Email, Phone + 4-Digit PIN */}
             <div className="space-y-3 rounded-2xl border border-white/10 bg-[#151b24] p-3.5">
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
+                  <User className="h-3.5 w-3.5 text-[#38bdf8]" />
+                  <span>Full Name</span>
+                </label>
+                <input
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Tamale Canan"
+                  className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#d1d5db]">
+                  <Mail className="h-3.5 w-3.5 text-[#38bdf8]" />
+                  <span>Email Address</span>
+                </label>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="min-h-[44px] w-full touch-manipulation rounded-xl border border-white/15 bg-[#090b0e] px-3 text-base text-white placeholder:text-sm placeholder:text-[#6b7280] focus:border-[#22c55e] focus:outline-none"
+                />
+              </div>
+
               <PhoneField
                 dialCode={dialCode}
                 onDialCodeChange={setDialCode}
@@ -644,8 +692,8 @@ export function ProUpgradeModal({
             </button>
 
             <p className="text-center text-[11px] leading-snug text-[#9ca3af]">
-              Next: Enter your name, email &amp; Mobile Money number (+256...)
-              on NardoPay to complete payment.
+              Next: Review your pre-filled details on NardoPay and tap Continue
+              to complete payment.
             </p>
 
             <div className="pt-1 text-center">

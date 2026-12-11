@@ -1899,7 +1899,7 @@ export function JamFreeApp() {
             </motion.div>
           </div>
         )}
-        {updateAvailable && !updating && (
+        {updateAvailable && !updating && !proModalOpen && (
           <div
             className="pointer-events-none fixed left-1/2 z-[950] w-[calc(100%-32px)] max-w-sm -translate-x-1/2"
             style={{ top: 'calc(env(safe-area-inset-top, 0px) + 68px)' }}
