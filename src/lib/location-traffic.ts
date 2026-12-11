@@ -4,6 +4,7 @@ export interface UserCoordinates {
   lat: number;
   lng: number;
   accuracy?: number;
+  heading?: number | null;
   isSimulated?: boolean;
   label?: string;
 }

@@ -3,20 +3,17 @@
 import {
   Compass,
   Crown,
-  Layers,
-  LocateFixed,
+  Globe,
   Lock,
   Maximize2,
   Minimize2,
   Minus,
+  Navigation,
   Plus,
-  RotateCcw,
-  RotateCw,
   X,
 } from 'lucide-react';
 import * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LiquidGlassPillButton, useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { UserCoordinates } from '@/lib/location-traffic';
 import { CAUSE_META, CLEAR_CAUSE_META, formatDirection, STATUS_META } from '@/lib/status-styles';
 import { Corridor } from '@/types/traffic';
@@ -254,7 +251,7 @@ export default function KampalaMap({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFollowingUser, setIsFollowingUser] = useState(false);
   const [bearing, setBearing] = useState(0);
-  const [satelliteMode, setSatelliteMode] = useState<'auto' | 'on' | 'off'>('auto');
+  const [satelliteMode, setSatelliteMode] = useState<'auto' | 'on' | 'off'>('on');
   const [activeCardCorridorId, setActiveCardCorridorId] = useState<string | null>(
     null
   );
@@ -269,7 +266,8 @@ export default function KampalaMap({
 
   const lastFlownCorridorIdRef = useRef<string | null>(null);
   const locateRequestedAtRef = useRef<number>(0);
-  const glassHandlers = useLiquidGlassPointer<HTMLButtonElement>();
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const userConeRef = useRef<HTMLDivElement | null>(null);
 
   const corridorsRef = useRef(corridors);
   const selectedCorridorIdRef = useRef(selectedCorridorId);
@@ -342,7 +340,7 @@ export default function KampalaMap({
       center: KAMPALA_CENTER,
       zoom: 12.6,
       minZoom: 10,
-      maxZoom: 18,
+      maxZoom: 21,
       pitch: 0,
       bearing: 0,
       dragRotate: true,
@@ -424,13 +422,24 @@ export default function KampalaMap({
                   ? (layer['source-layer'] as string)
                   : undefined;
             }
-            map.setLayoutProperty(layer.id, 'visibility', 'none');
+            if (layer.type === 'fill-extrusion') {
+              try {
+                map.setLayerZoomRange(layer.id, 15, 21);
+                map.setPaintProperty(layer.id, 'fill-extrusion-color', '#ded7cb');
+                map.setPaintProperty(layer.id, 'fill-extrusion-opacity', 0.45);
+                map.setPaintProperty(layer.id, 'fill-extrusion-vertical-gradient', true);
+              } catch {
+                // ignore if style layer is read-only
+              }
+            }
           }
-          // Clean up built-in symbol halos so labels don't look blurry or shadowed
+          // Crisp, readable road-name & landmark labels over satellite imagery
           if (layer.type === 'symbol') {
             try {
-              map.setPaintProperty(layer.id, 'text-halo-blur', 0);
-              map.setPaintProperty(layer.id, 'text-halo-width', 1.2);
+              map.setPaintProperty(layer.id, 'text-color', '#f8fafc');
+              map.setPaintProperty(layer.id, 'text-halo-color', 'rgba(10, 15, 28, 0.88)');
+              map.setPaintProperty(layer.id, 'text-halo-blur', 0.4);
+              map.setPaintProperty(layer.id, 'text-halo-width', 1.5);
             } catch {
               // ignore non-text symbol layers
             }
@@ -477,17 +486,14 @@ export default function KampalaMap({
         }
       }
 
-      // High-resolution Retina Satellite Hybrid layer (fades in automatically on zoom >= 15)
+      // High-resolution Esri World Imagery Satellite layer with warm, eye-friendly grading
       map.addSource('jamfree-satellite', {
         type: 'raster',
         tiles: [
-          'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-          'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-          'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-          'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
-        maxzoom: 20,
+        maxzoom: 19,
       });
 
       map.addLayer(
@@ -496,19 +502,12 @@ export default function KampalaMap({
           type: 'raster',
           source: 'jamfree-satellite',
           paint: {
-            'raster-saturation': 0.35,
-            'raster-contrast': 0.18,
-            'raster-brightness-min': 0.03,
+            'raster-saturation': 0.18,
+            'raster-contrast': 0.06,
+            'raster-brightness-max': 0.96,
+            'raster-brightness-min': 0.02,
             'raster-resampling': 'linear',
-            'raster-opacity': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              13.8,
-              0,
-              14.6,
-              1,
-            ],
+            'raster-opacity': 1,
           },
         },
         firstRoadLayerId
@@ -754,28 +753,45 @@ export default function KampalaMap({
         },
       });
 
-      map.addLayer({
-        id: 'jamfree-user-halo',
-        type: 'circle',
-        source: 'jamfree-user',
-        paint: {
-          'circle-radius': 18,
-          'circle-color': '#38bdf8',
-          'circle-opacity': 0.22,
-        },
-      });
+      // Live iOS Maps-style Blue User Location Marker (pulsing halo + heading cone + crisp white ring)
+      if (!userMarkerRef.current) {
+        const el = document.createElement('div');
+        el.className = 'relative flex h-12 w-12 items-center justify-center pointer-events-none';
 
-      map.addLayer({
-        id: 'jamfree-user-dot',
-        type: 'circle',
-        source: 'jamfree-user',
-        paint: {
-          'circle-radius': 7,
-          'circle-color': '#0284c7',
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
-      });
+        const halo = document.createElement('div');
+        halo.className = 'jamfree-user-pulse absolute h-7 w-7 rounded-full bg-[#007AFF]/45';
+        el.appendChild(halo);
+
+        const cone = document.createElement('div');
+        cone.className = 'absolute inset-0 flex items-start justify-center transition-transform duration-200';
+        cone.style.display = 'none';
+        cone.innerHTML = `<svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true"><defs><linearGradient id="jfConeGrad" x1="24" y1="24" x2="24" y2="2" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#007AFF" stop-opacity="0.55"/><stop offset="100%" stop-color="#007AFF" stop-opacity="0"/></linearGradient></defs><path d="M24 24 L13 5 A22 22 0 0 1 35 5 Z" fill="url(#jfConeGrad)"/></svg>`;
+        userConeRef.current = cone;
+        el.appendChild(cone);
+
+        const dot = document.createElement('div');
+        dot.className =
+          'relative z-10 h-4 w-4 rounded-full border-[2.5px] border-white bg-[#007AFF] shadow-[0_2px_8px_rgba(0,122,255,0.65)]';
+        el.appendChild(dot);
+
+        const marker = new maplibregl.Marker({
+          element: el,
+          anchor: 'center',
+        });
+        if (userLocationRef.current) {
+          marker
+            .setLngLat([userLocationRef.current.lng, userLocationRef.current.lat])
+            .addTo(map);
+          if (
+            typeof userLocationRef.current.heading === 'number' &&
+            Number.isFinite(userLocationRef.current.heading)
+          ) {
+            cone.style.display = 'flex';
+            cone.style.transform = `rotate(${userLocationRef.current.heading}deg)`;
+          }
+        }
+        userMarkerRef.current = marker;
+      }
 
       map.on('mouseenter', 'jamfree-corridors-line', () => {
         map.getCanvas().style.cursor = 'pointer';
@@ -934,7 +950,7 @@ export default function KampalaMap({
     }
   }, [satelliteMode]);
 
-  // Update user location dot
+  // Update user location dot + iOS heading cone
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
@@ -942,6 +958,26 @@ export default function KampalaMap({
       | maplibregl.GeoJSONSource
       | undefined;
     src?.setData(buildUserGeoJson(userLocation));
+
+    const marker = userMarkerRef.current;
+    if (marker) {
+      if (userLocation) {
+        marker.setLngLat([userLocation.lng, userLocation.lat]).addTo(map);
+        if (userConeRef.current) {
+          if (
+            typeof userLocation.heading === 'number' &&
+            Number.isFinite(userLocation.heading)
+          ) {
+            userConeRef.current.style.display = 'flex';
+            userConeRef.current.style.transform = `rotate(${userLocation.heading}deg)`;
+          } else {
+            userConeRef.current.style.display = 'none';
+          }
+        }
+      } else {
+        marker.remove();
+      }
+    }
   }, [userLocation]);
 
   // Update destination pin and route line
@@ -1145,12 +1181,6 @@ export default function KampalaMap({
     onRequestLocation();
   };
 
-  const rotateBy = (deltaDeg: number) => {
-    const map = mapRef.current;
-    if (!map) return;
-    map.easeTo({ bearing: map.getBearing() + deltaDeg, duration: 300 });
-  };
-
   const resetNorth = () => {
     const map = mapRef.current;
     if (!map) return;
@@ -1189,12 +1219,12 @@ export default function KampalaMap({
         </div>
       )}
 
-      {/* Top-right floating Legend + Satellite + Fullscreen pills */}
+      {/* Top-right floating Legend + Fullscreen pills */}
       <div
         className="absolute right-2.5 top-2.5 z-[400] flex max-w-[calc(100%-20px)] flex-wrap items-center justify-end gap-2"
         style={isFullscreen ? { top: 'calc(env(safe-area-inset-top) + 12px)' } : undefined}
       >
-        <div className="liquid-glass-pill pointer-events-none hidden items-center gap-2.5 px-3 py-1.5 text-[11px] font-medium sm:flex">
+        <div className="ios-liquid-glass pointer-events-none hidden items-center gap-2.5 rounded-full px-3 py-1.5 text-[11px] font-medium text-white sm:flex">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             Clear
@@ -1209,130 +1239,122 @@ export default function KampalaMap({
           </span>
         </div>
 
-        <LiquidGlassPillButton
-          type="button"
-          onClick={() =>
-            setSatelliteMode((m) =>
-              m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'
-            )
-          }
-          aria-label="Toggle satellite view"
-          title={`Satellite: ${satelliteMode.toUpperCase()} (tap to switch)`}
-          className={`flex h-9 items-center gap-1.5 px-3 text-[11px] font-semibold ${
-            satelliteMode === 'on'
-              ? '!border-[#22c55e]/60 !text-[#4ade80]'
-              : ''
-          }`}
-        >
-          <Layers className="relative z-10 h-3.5 w-3.5" />
-          <span className="relative z-10 hidden sm:inline">
-            {satelliteMode === 'auto'
-              ? 'Auto Sat'
-              : satelliteMode === 'on'
-                ? 'Satellite'
-                : 'Map'}
-          </span>
-        </LiquidGlassPillButton>
-
-        <LiquidGlassPillButton
+        <button
           type="button"
           onClick={toggleFullscreen}
           aria-label={isFullscreen ? 'Exit full screen map' : 'View map in full screen'}
           title={isFullscreen ? 'Exit full screen' : 'Full screen map'}
-          className="flex h-9 w-9 items-center justify-center"
+          className="ios-liquid-glass flex h-9 w-9 items-center justify-center rounded-full text-white transition active:scale-90"
         >
           {isFullscreen ? (
-            <Minimize2 className="relative z-10 h-4 w-4 text-[#4ade80]" />
+            <Minimize2 className="h-4 w-4 text-[#4ade80]" />
           ) : (
-            <Maximize2 className="relative z-10 h-4 w-4" />
+            <Maximize2 className="h-4 w-4" />
           )}
-        </LiquidGlassPillButton>
+        </button>
       </div>
 
-      {/* Bottom-left Rotate & Zoom controls */}
-      <div className="absolute bottom-3 left-2.5 z-[400] flex items-end gap-1.5">
+      {/* Bottom-left Circular Compass / Heading Badge (+ Desktop Zoom) */}
+      <div className="absolute bottom-3 left-2.5 z-[400] flex items-end gap-2">
+        <button
+          type="button"
+          onClick={resetNorth}
+          aria-label="Reset map north"
+          title={bearing !== 0 ? `Heading ${bearing}° — tap to reset north` : 'Compass (North up)'}
+          className="ios-liquid-glass flex h-10 w-10 items-center justify-center rounded-full text-white transition active:scale-90"
+        >
+          <Compass
+            className={`h-[18px] w-[18px] transition-transform duration-200 ${
+              bearing !== 0 ? 'text-[#fbbf24]' : 'text-white'
+            }`}
+            style={{ transform: `rotate(${-bearing}deg)` }}
+          />
+        </button>
+
         {(!compactControls || isFullscreen) && (
-          <div className="liquid-glass flex flex-col overflow-hidden rounded-2xl">
+          <div className="ios-liquid-glass flex flex-col overflow-hidden rounded-full">
             <button
               type="button"
               onClick={() => mapRef.current?.zoomIn({ duration: 220 })}
               aria-label="Zoom in"
-              {...glassHandlers}
-              className="liquid-glass-interactive flex h-9 w-9 items-center justify-center border-b border-white/10 transition"
+              className="flex h-9 w-9 items-center justify-center border-b border-white/15 text-white transition hover:bg-white/10 active:scale-90"
             >
-              <Plus className="relative z-10 h-4 w-4" />
+              <Plus className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => mapRef.current?.zoomOut({ duration: 220 })}
               aria-label="Zoom out"
-              {...glassHandlers}
-              className="liquid-glass-interactive flex h-9 w-9 items-center justify-center transition"
+              className="flex h-9 w-9 items-center justify-center text-white transition hover:bg-white/10 active:scale-90"
             >
-              <Minus className="relative z-10 h-4 w-4" />
+              <Minus className="h-4 w-4" />
             </button>
           </div>
         )}
-
-        {/* Rotation & Compass controls */}
-        <div className="liquid-glass-pill flex items-center overflow-hidden">
-          <button
-            type="button"
-            onClick={() => rotateBy(-45)}
-            aria-label="Rotate map left"
-            title="Rotate left"
-            {...glassHandlers}
-            className="liquid-glass-interactive flex h-9 w-9 items-center justify-center border-r border-white/10 transition"
-          >
-            <RotateCcw className="relative z-10 h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={resetNorth}
-            aria-label="Reset map north"
-            title="Reset North"
-            {...glassHandlers}
-            className="liquid-glass-interactive flex h-9 items-center gap-1 px-2.5 text-[11px] font-semibold transition"
-          >
-            <Compass
-              className="relative z-10 h-3.5 w-3.5 text-[#4ade80] transition-transform"
-              style={{ transform: `rotate(${-bearing}deg)` }}
-            />
-            {bearing !== 0 && <span className="relative z-10">{bearing}°</span>}
-          </button>
-          <button
-            type="button"
-            onClick={() => rotateBy(45)}
-            aria-label="Rotate map right"
-            title="Rotate right"
-            {...glassHandlers}
-            className="liquid-glass-interactive flex h-9 w-9 items-center justify-center border-l border-white/10 transition"
-          >
-            <RotateCw className="relative z-10 h-3.5 w-3.5" />
-          </button>
-        </div>
       </div>
 
-      {/* Bottom-right GPS Locate / Recenter button */}
-      <LiquidGlassPillButton
-        type="button"
-        onClick={handleLocateMe}
-        aria-label="Use my location or recenter map"
-        title={isFollowingUser ? 'Following your live location' : 'Tap to recenter on my location'}
-        className={`!absolute bottom-3 right-2.5 z-[400] flex h-10 w-10 items-center justify-center ${
-          !isFollowingUser && (userLocation || destination)
-            ? '!border-[#22c55e] !bg-[#22c55e]/25 !text-[#4ade80] shadow-[0_0_14px_rgba(34,197,94,0.45)] ring-2 ring-[#22c55e]/40'
-            : userLocation && !userLocation.isSimulated
-              ? '!border-[#22c55e]/60 !text-[#4ade80]'
-              : locationError
-                ? '!border-amber-400/60 !text-amber-300'
-                : ''
-        }`}
-      >
-        <LocateFixed
-          className={`relative z-10 h-4 w-4 ${locating ? 'animate-spin text-[#4ade80]' : ''}`}
-        />
-      </LiquidGlassPillButton>
+      {/* Bottom-right Stacked Vertical Frosted Capsule: Map Style / Satellite Toggle + Locate Me */}
+      <div className="ios-liquid-glass absolute bottom-3 right-2.5 z-[400] flex flex-col overflow-hidden rounded-full">
+        <button
+          type="button"
+          onClick={() =>
+            setSatelliteMode((m) =>
+              m === 'on' ? 'auto' : m === 'auto' ? 'off' : 'on'
+            )
+          }
+          aria-label="Toggle satellite map style"
+          title={`Map style: ${
+            satelliteMode === 'on'
+              ? 'Satellite'
+              : satelliteMode === 'auto'
+                ? 'Hybrid Auto'
+                : 'Standard Vector'
+          } (tap to switch)`}
+          className="flex h-10 w-10 items-center justify-center text-white transition hover:bg-white/10 active:scale-90"
+        >
+          <Globe
+            className={`h-[18px] w-[18px] ${
+              satelliteMode === 'on'
+                ? 'text-white'
+                : satelliteMode === 'auto'
+                  ? 'text-[#38bdf8]'
+                  : 'text-white/75'
+            }`}
+          />
+        </button>
+
+        <div className="h-px w-full bg-white/20" />
+
+        <button
+          type="button"
+          onClick={handleLocateMe}
+          aria-label="Use my location or recenter map"
+          title={
+            isFollowingUser
+              ? 'Following your live location'
+              : 'Tap to recenter on my location'
+          }
+          className={`flex h-10 w-10 items-center justify-center transition hover:bg-white/10 active:scale-90 ${
+            isFollowingUser
+              ? 'text-[#007AFF]'
+              : userLocation && !userLocation.isSimulated
+                ? 'text-[#38bdf8]'
+                : locationError
+                  ? 'text-amber-300'
+                  : 'text-white'
+          }`}
+        >
+          <Navigation
+            className={`h-[18px] w-[18px] ${
+              locating
+                ? 'animate-pulse text-[#38bdf8]'
+                : isFollowingUser
+                  ? 'fill-[#007AFF] text-[#007AFF]'
+                  : ''
+            }`}
+          />
+        </button>
+      </div>
 
       {showLocError && locationError && !locating && (
         <div className="liquid-glass-modal !absolute bottom-14 right-2.5 z-[410] flex max-w-[260px] items-start gap-2 px-3 py-2 text-[11px] text-amber-200">

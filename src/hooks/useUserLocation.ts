@@ -68,6 +68,10 @@ export function useUserLocation() {
       lat: pos.coords.latitude,
       lng: pos.coords.longitude,
       accuracy: pos.coords.accuracy,
+      heading:
+        typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading)
+          ? pos.coords.heading
+          : null,
       isSimulated: false,
     });
     setState('active');

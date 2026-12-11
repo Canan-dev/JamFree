@@ -59,7 +59,10 @@ export function LiquidGlassSegmentedBar<T extends string = string>({
     const scrollEl = scrollRef.current;
     if (!activeEl || !scrollEl) return;
 
-    const x = activeEl.offsetLeft - scrollEl.scrollLeft + 4;
+    const trackPad = trackRef.current
+      ? parseFloat(getComputedStyle(trackRef.current).paddingLeft) || 5
+      : 5;
+    const x = activeEl.offsetLeft - scrollEl.scrollLeft + trackPad;
     const width = activeEl.offsetWidth;
     setLensStyle({ x, width });
     setCanScrollOverflow(scrollEl.scrollWidth > scrollEl.clientWidth + 2);
@@ -210,7 +213,7 @@ export function LiquidGlassSegmentedBar<T extends string = string>({
                 fullWidth ? 'flex-1' : ''
               } ${
                 stacked
-                  ? 'min-h-[46px] flex-col gap-0.5 px-3 py-1.5 text-[10px]'
+                  ? 'min-h-[48px] flex-col gap-1 px-3 py-1.5 text-[10px] font-semibold'
                   : size === 'sm'
                     ? 'min-h-[32px] gap-1.5 px-3 py-1 text-[10px]'
                     : 'min-h-[36px] gap-1.5 px-3.5 py-1.5 text-[11px]'

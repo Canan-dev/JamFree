@@ -52,6 +52,7 @@ import {
 } from '@/lib/route-planner';
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
 import { LiquidGlassSegmentedBar } from '@/components/LiquidGlassSegmentedBar';
+import { FloatingSearchPill } from '@/components/FloatingSearchPill';
 import { CAUSE_META, formatRelativeTime, STATUS_META } from '@/lib/status-styles';
 import {
   Corridor,
@@ -2207,14 +2208,41 @@ export function JamFreeApp() {
         )}
       </main>
 
-      {/* Automated Ad Banner (Free users only; hidden when isPro === true) */}
+      {/* Desktop Bottom Ad Banner (Free users only; hidden when isPro === true) */}
       <AdBanner
         isPro={proStatus.isPro}
         onOpenProModal={() => openProModal('upgrade')}
+        className="mx-3 mb-2 hidden lg:flex"
       />
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Flush cleanly at bottom of iPhone viewport */}
-      <div className="fixed bottom-[max(4px,env(safe-area-inset-bottom))] left-2.5 right-2.5 z-30 lg:hidden">
+      {/* Mobile Bottom Dock (< 1024px): Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
+      <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+        <AdBanner
+          isPro={proStatus.isPro}
+          onOpenProModal={() => openProModal('upgrade')}
+        />
+        {(activeTab === 'map' || activeTab === 'roads') && (
+          <FloatingSearchPill
+            destination={destination}
+            onSelectDestination={(place) => {
+              setDestination(place);
+              setActiveTab('map');
+            }}
+            onClearDestination={() => setDestination(null)}
+            onSearchFocus={() => {
+              if (!location.coords && location.state !== 'locating') {
+                location.requestLocation(true, true);
+              }
+            }}
+            onVoiceAction={() => {
+              if (driverAudio.enabled) {
+                driverAudio.speakBriefing();
+              } else {
+                handleStartDriverMode();
+              }
+            }}
+          />
+        )}
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
           fullWidth

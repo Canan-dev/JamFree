@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 interface AdBannerProps {
   isPro: boolean;
   onOpenProModal: () => void;
+  className?: string;
 }
 
 declare global {
@@ -20,7 +21,11 @@ const ADSENSE_CLIENT_ID =
 const ADSENSE_SLOT_ID =
   process.env.NEXT_PUBLIC_ADSENSE_SLOT_ID?.trim() || '';
 
-export function AdBanner({ isPro, onOpenProModal }: AdBannerProps) {
+export function AdBanner({
+  isPro,
+  onOpenProModal,
+  className = '',
+}: AdBannerProps) {
   const pushedRef = useRef(false);
 
   useEffect(() => {
@@ -39,7 +44,9 @@ export function AdBanner({ isPro, onOpenProModal }: AdBannerProps) {
   }
 
   return (
-    <div className="z-20 mx-3 mb-[60px] flex h-[54px] shrink-0 items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#11151c]/95 px-2.5 shadow-lg backdrop-blur-md lg:mb-1.5">
+    <div
+      className={`z-20 flex min-h-[54px] shrink-0 items-center justify-between gap-2.5 rounded-2xl border border-amber-400/20 bg-gradient-to-r from-[#131924]/95 via-[#111620]/95 to-[#171c26]/95 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md ${className}`}
+    >
       {ADSENSE_CLIENT_ID ? (
         <>
           <Script
@@ -63,24 +70,29 @@ export function AdBanner({ isPro, onOpenProModal }: AdBannerProps) {
         <button
           type="button"
           onClick={onOpenProModal}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
-          <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-300">
-            Pro
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-400/30 bg-amber-400/15 text-amber-300">
+            <Crown className="h-4 w-4" />
           </span>
-          <span className="line-clamp-2 text-[11px] font-medium leading-tight text-[#d1d5db]">
-            Upgrade to JamFree Pro for Rush-Hour Alerts &amp; Ad-Free Maps
-          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold leading-tight text-white">
+              Upgrade to JamFree Pro
+            </p>
+            <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-400">
+              Rush-hour alerts &amp; ad-free maps
+            </p>
+          </div>
         </button>
       )}
 
       <button
         type="button"
         onClick={onOpenProModal}
-        className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-amber-400/30 bg-amber-500/15 px-2.5 py-1.5 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/25 active:scale-95"
+        className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-[#0A0F1C] shadow-sm transition hover:bg-amber-300 active:scale-95"
       >
-        <Crown className="h-3 w-3 shrink-0" />
-        <span>No Ads • Go Pro</span>
+        <Crown className="h-3.5 w-3.5 shrink-0" />
+        <span>Go Pro</span>
       </button>
     </div>
   );
