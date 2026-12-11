@@ -39,7 +39,7 @@ export function AdBanner({ isPro, onOpenProModal }: AdBannerProps) {
   }
 
   return (
-    <div className="z-20 mx-3 mb-[72px] flex h-[58px] shrink-0 items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#11151c]/95 px-2.5 shadow-lg backdrop-blur-md lg:mb-1.5">
+    <div className="z-20 mx-3 mb-[60px] flex h-[54px] shrink-0 items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#11151c]/95 px-2.5 shadow-lg backdrop-blur-md lg:mb-1.5">
       {ADSENSE_CLIENT_ID ? (
         <>
           <Script

@@ -1080,7 +1080,8 @@ export default function KampalaMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !userLocation) return;
-    const recentlyClickedLocate = Date.now() - locateRequestedAtRef.current < 8000;
+    const recentlyClickedLocate =
+      Date.now() - locateRequestedAtRef.current < 12_000;
     if (!shouldCenterOnUserRef.current && !recentlyClickedLocate) return;
 
     const isAccurateFix =
@@ -1091,9 +1092,8 @@ export default function KampalaMap({
 
     // Only consume the centering flag once we get an accurate GPS fix;
     // if a coarse fix arrived first, keep waiting so the real GPS fix still centers the map.
-    if (isAccurateFix) {
+    if (isAccurateFix && !recentlyClickedLocate) {
       shouldCenterOnUserRef.current = false;
-      locateRequestedAtRef.current = 0;
     }
 
     map.flyTo({
@@ -1137,20 +1137,11 @@ export default function KampalaMap({
     });
   }, []);
 
-  const handleLocateClick = () => {
+  const handleLocateMe = () => {
     locateRequestedAtRef.current = Date.now();
     shouldCenterOnUserRef.current = true;
     updateFollowingUser(true);
     setShowLocError(true);
-    // Only fly immediately if we already have a real (non-simulated) GPS fix;
-    // otherwise wait for the fresh real GPS fix from onRequestLocation().
-    if (userLocation && !userLocation.isSimulated && mapRef.current) {
-      mapRef.current.flyTo({
-        center: [userLocation.lng, userLocation.lat],
-        zoom: 15.2,
-        duration: 450,
-      });
-    }
     onRequestLocation();
   };
 
@@ -1325,7 +1316,7 @@ export default function KampalaMap({
       {/* Bottom-right GPS Locate / Recenter button */}
       <LiquidGlassPillButton
         type="button"
-        onClick={handleLocateClick}
+        onClick={handleLocateMe}
         aria-label="Use my location or recenter map"
         title={isFollowingUser ? 'Following your live location' : 'Tap to recenter on my location'}
         className={`!absolute bottom-3 right-2.5 z-[400] flex h-10 w-10 items-center justify-center ${

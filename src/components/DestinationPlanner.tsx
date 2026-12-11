@@ -307,47 +307,82 @@ export function DestinationPlanner({
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
                             />
-                            {analysis.hasJam
-                              ? analysis.overallStatus === 'jammed'
-                                ? 'Jam Ahead'
-                                : 'Slow Traffic'
-                              : 'No Jam (Clear)'}
+                            {analysis.overallStatus === 'jammed'
+                              ? 'Jammed'
+                              : analysis.overallStatus === 'slow'
+                                ? 'Slow'
+                                : 'Clear'}
                           </span>
                           <span className="text-[10px] text-[#9ca3af]">
                             Near {analysis.destinationCorridor.corridor.name}
                           </span>
                         </div>
                         <p className="mt-1 text-xs font-semibold text-white">
-                          {analysis.statusHeadline}
+                          {isPro
+                            ? analysis.statusHeadline
+                            : `${analysis.destination.name} corridor is ${
+                                analysis.overallStatus === 'jammed'
+                                  ? 'Jammed'
+                                  : analysis.overallStatus === 'slow'
+                                    ? 'Slow'
+                                    : 'Clear'
+                              }`}
                         </p>
-                        {!compact && (
+                        {!compact && isPro && (
                           <p className="mt-0.5 text-[11px] leading-relaxed text-[#9ca3af]">
                             {analysis.statusDetail}
                           </p>
                         )}
                       </div>
 
-                      {/* ETA Pill */}
-                      <div className="shrink-0 rounded-xl border border-white/10 bg-[#171c25] px-2.5 py-1.5 text-right">
-                        <div className="flex items-center justify-end gap-1 text-xs font-bold text-white">
-                          <Clock className="h-3 w-3 text-[#4ade80]" />
-                          <span>{formatEtaDuration(analysis.etaMinutes)}</span>
+                      {/* Live Moving ETA Pill (Pro only) */}
+                      {isPro ? (
+                        <div className="shrink-0 rounded-xl border border-white/10 bg-[#171c25] px-2.5 py-1.5 text-right">
+                          <div className="flex items-center justify-end gap-1 text-xs font-bold text-white">
+                            <Clock className="h-3 w-3 text-[#4ade80]" />
+                            <span>{formatEtaDuration(analysis.etaMinutes)}</span>
+                          </div>
+                          <p className="text-[10px] text-[#9ca3af]">
+                            {analysis.roadDistanceKm.toFixed(1)} km •{' '}
+                            {analysis.arrivalTimeLabel}
+                          </p>
                         </div>
-                        <p className="text-[10px] text-[#9ca3af]">
-                          {analysis.roadDistanceKm.toFixed(1)} km •{' '}
-                          {analysis.arrivalTimeLabel}
-                        </p>
-                      </div>
+                      ) : (
+                        onOpenProModal && (
+                          <button
+                            type="button"
+                            onClick={onOpenProModal}
+                            className="shrink-0 rounded-xl border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-right transition hover:bg-amber-500/20"
+                          >
+                            <div className="flex items-center justify-end gap-1 text-[10px] font-bold text-amber-300">
+                              <Lock className="h-3 w-3" />
+                              <span>Live ETA</span>
+                            </div>
+                            <p className="text-[9px] text-amber-200/80">
+                              Pro feature
+                            </p>
+                          </button>
+                        )
+                      )}
                     </div>
 
                     {/* Live Progress Bar for Driver Mode */}
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px]">
-                      <div className="flex min-w-0 items-center gap-1.5 text-[#d1d5db]">
-                        <Flag className="h-3 w-3 shrink-0 text-[#38bdf8]" />
-                        <span className="truncate">
-                          Reached: <strong>{analysis.currentReachedName}</strong>
-                        </span>
-                      </div>
+                      {isPro ? (
+                        <div className="flex min-w-0 items-center gap-1.5 text-[#d1d5db]">
+                          <Flag className="h-3 w-3 shrink-0 text-[#38bdf8]" />
+                          <span className="truncate">
+                            Reached: <strong>{analysis.currentReachedName}</strong>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex min-w-0 items-center gap-1.5 text-[#9ca3af]">
+                          <MapPin className="h-3 w-3 shrink-0 text-[#4ade80]" />
+                          <span className="truncate">
+                            Corridor: <strong>{analysis.destinationCorridor.corridor.name}</strong>
+                          </span>
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
@@ -368,29 +403,17 @@ export function DestinationPlanner({
                           <button
                             type="button"
                             onClick={
-                              !isPro
-                                ? onOpenProModal
-                                : driverModeEnabled
-                                  ? onSpeakRouteUpdate
-                                  : onStartDriverMode
+                              driverModeEnabled
+                                ? onSpeakRouteUpdate
+                                : onStartDriverMode
                             }
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
-                              isPro
-                                ? 'bg-[#22c55e] text-[#090b0e] hover:bg-[#16a34a]'
-                                : 'border border-amber-400/40 bg-amber-400/15 text-amber-300 hover:bg-amber-400/25'
-                            }`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#22c55e] px-2.5 py-1 text-[10px] font-semibold text-[#090b0e] transition hover:bg-[#16a34a]"
                           >
-                            {isPro ? (
-                              <Volume2 className="h-3 w-3" />
-                            ) : (
-                              <Crown className="h-3 w-3" />
-                            )}
+                            <Volume2 className="h-3 w-3" />
                             <span>
-                              {!isPro
-                                ? 'Driver Mode (Pro)'
-                                : driverModeEnabled
-                                  ? 'Speak Progress'
-                                  : 'Start Driver Mode'}
+                              {driverModeEnabled
+                                ? 'Speak Status'
+                                : 'Start Driver Mode'}
                             </span>
                           </button>
                         )}

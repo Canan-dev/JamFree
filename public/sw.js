@@ -1,4 +1,5 @@
-const CACHE_NAME = 'jamfree-shell-v2';
+const SW_VERSION = '1.3.0';
+const CACHE_NAME = `jamfree-shell-v${SW_VERSION}`;
 const SHELL_ASSETS = [
   '/',
   '/manifest.json',
@@ -29,9 +30,10 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let title = 'JamFree Update Available 🚀';
+  let title = `JamFree v${SW_VERSION} Available 🚀`;
   let body = 'New Kampala traffic routes & features are ready. Tap to update!';
-  let url = '/?updateAvailable=1';
+  let url = `/?updateAvailable=1&v=${encodeURIComponent(SW_VERSION)}`;
+  let version = SW_VERSION;
 
   if (event.data) {
     try {
@@ -39,6 +41,7 @@ self.addEventListener('push', (event) => {
       if (data.title) title = data.title;
       if (data.body) body = data.body;
       if (data.url) url = data.url;
+      if (data.version) version = data.version;
     } catch {
       const text = event.data.text();
       if (text) body = text;
@@ -50,16 +53,19 @@ self.addEventListener('push', (event) => {
       body,
       icon: '/icons/icon-192x192.png',
       badge: '/icons/icon-192x192.png',
-      data: { url },
+      tag: 'jamfree-app-update',
+      renotify: true,
+      data: { url, version },
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const notifData = event.notification.data || {};
+  const notifVersion = notifData.version || SW_VERSION;
   const targetUrl =
-    (event.notification.data && event.notification.data.url) ||
-    '/?updateAvailable=1';
+    notifData.url || `/?updateAvailable=1&v=${encodeURIComponent(notifVersion)}`;
 
   event.waitUntil(
     (async () => {

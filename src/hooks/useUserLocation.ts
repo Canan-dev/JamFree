@@ -150,12 +150,19 @@ export function useUserLocation() {
       setState('locating');
       setErrorMessage(null);
 
-      // Request fresh high-accuracy GPS position; fall back to network/Wi-Fi accuracy if GPS times out
+      // Request fresh high-accuracy GPS position with maximumAge: 0 so iOS/Android
+      // never returns an old cached location on first tap.
       navigator.geolocation.getCurrentPosition(
         handleSuccess,
         (err) => {
           if (err.code === err.PERMISSION_DENIED) {
             handleError(err);
+            return;
+          }
+          if (ignoreSavedPin) {
+            if (!enableWatch || !coordsRef.current) {
+              handleError(err);
+            }
             return;
           }
           navigator.geolocation.getCurrentPosition(
@@ -167,14 +174,14 @@ export function useUserLocation() {
             },
             {
               enableHighAccuracy: false,
-              timeout: 10_000,
-              maximumAge: 30_000,
+              timeout: 4_000,
+              maximumAge: 15_000,
             }
           );
         },
         {
           enableHighAccuracy: true,
-          timeout: 8_000,
+          timeout: 10_000,
           maximumAge: 0,
         }
       );
@@ -187,8 +194,8 @@ export function useUserLocation() {
           handleError,
           {
             enableHighAccuracy: true,
-            maximumAge: 5_000,
-            timeout: 15_000,
+            maximumAge: 0,
+            timeout: 10_000,
           }
         );
       }

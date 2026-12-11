@@ -91,8 +91,12 @@ export function formatDirection(direction: Direction): string {
   return direction === 'inbound' ? 'Inbound to CBD' : 'Outbound';
 }
 
-export function formatRelativeTime(isoDate: string): string {
-  const diffMs = Date.now() - Date.parse(isoDate);
+export function formatRelativeTime(
+  isoDate: string,
+  nowMs?: number | null
+): string {
+  if (nowMs == null) return 'Live';
+  const diffMs = nowMs - Date.parse(isoDate);
   if (Number.isNaN(diffMs) || diffMs < 60_000) return 'Updated just now';
   const mins = Math.floor(diffMs / 60_000);
   if (mins < 60) return `Updated ${mins}m ago`;

@@ -24,8 +24,65 @@ export function buildDriverBriefing(
   corridors: Corridor[],
   locationSummary?: LocationTrafficSummary | null,
   routeAnalysis?: DestinationRouteAnalysis | null,
-  hasMoved60m = true
+  hasMoved60m = true,
+  isPro = true
 ): string {
+  if (!isPro) {
+    if (routeAnalysis) {
+      if (routeAnalysis.arrived) {
+        return `You have reached ${routeAnalysis.destination.name}.`;
+      }
+      const corridorName = routeAnalysis.destinationCorridor.corridor.name;
+      const statusWord =
+        routeAnalysis.overallStatus === 'jammed'
+          ? 'Jammed'
+          : routeAnalysis.overallStatus === 'slow'
+            ? 'Slow'
+            : 'Clear';
+      return `Heads up: ${routeAnalysis.destination.name} via ${corridorName} is currently ${statusWord}.`;
+    }
+
+    if (locationSummary) {
+      if (locationSummary.outsideKampala) {
+        return `${locationSummary.headline}.`;
+      }
+      const { nearest, nearbyIssues, freeRoads } = locationSummary;
+      const jammedOrSlow =
+        nearest.corridor.status !== 'clear'
+          ? nearest.corridor
+          : nearbyIssues[0]?.corridor ?? null;
+      const clearRoad =
+        nearest.corridor.status === 'clear'
+          ? nearest.corridor
+          : freeRoads[0]?.corridor ?? null;
+
+      const parts: string[] = [];
+      if (jammedOrSlow) {
+        const label = jammedOrSlow.status === 'jammed' ? 'Jammed' : 'Slow';
+        parts.push(`Heads up: ${jammedOrSlow.name} ahead is ${label}.`);
+      }
+      if (clearRoad && clearRoad.id !== jammedOrSlow?.id) {
+        parts.push(`${clearRoad.name} nearby is Clear.`);
+      } else if (!jammedOrSlow) {
+        parts.push(
+          `Heads up: ${nearest.corridor.name} ahead is Clear. Nearby roads are moving smoothly.`
+        );
+      }
+      return parts.join(' ');
+    }
+
+    const jammed = corridors.filter((c) => c.status === 'jammed').slice(0, 2);
+    const clear = corridors.filter((c) => c.status === 'clear').slice(0, 2);
+    if (jammed.length === 0) {
+      return 'Enable GPS for nearby Jam and Clear road alerts. Monitored Kampala roads are currently Clear.';
+    }
+    const clearPart =
+      clear.length > 0 ? ` ${clear.map((c) => c.name).join(', ')} are Clear.` : '';
+    return `Enable GPS for nearby road alerts. Jammed now: ${jammed
+      .map((c) => c.name)
+      .join(', ')}.${clearPart}`;
+  }
+
   if (routeAnalysis) {
     if (routeAnalysis.arrived) {
       return `You have reached your destination, ${routeAnalysis.destination.name}. You have arrived!`;
@@ -211,7 +268,8 @@ export function useDriverAudio(
   corridors: Corridor[],
   locationSummary?: LocationTrafficSummary | null,
   routeAnalysis?: DestinationRouteAnalysis | null,
-  hasMoved60m = true
+  hasMoved60m = true,
+  isPro = true
 ) {
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -255,8 +313,14 @@ export function useDriverAudio(
 
   const briefingText = useMemo(
     () =>
-      buildDriverBriefing(corridors, locationSummary, routeAnalysis, hasMoved60m),
-    [corridors, locationSummary, routeAnalysis, hasMoved60m]
+      buildDriverBriefing(
+        corridors,
+        locationSummary,
+        routeAnalysis,
+        hasMoved60m,
+        isPro
+      ),
+    [corridors, locationSummary, routeAnalysis, hasMoved60m, isPro]
   );
 
   const stop = useCallback(() => {
@@ -338,10 +402,28 @@ export function useDriverAudio(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
-  // Live Driver Mode progress & arrival announcements during an active trip
+  // Live Driver Mode progress & arrival announcements during an active trip (Pro)
+  // For Free users, announce nearby Jam/Clear changes without Pro turn-by-turn ETA
   useEffect(() => {
-    if (!enabled || !routeAnalysis) {
-      if (!routeAnalysis) lastDestIdRef.current = null;
+    if (!enabled) return;
+
+    if (!isPro) {
+      if (!locationSummary || locationSummary.outsideKampala) return;
+      const nearestId = locationSummary.nearest.corridor.id;
+      const now = Date.now();
+      const changed =
+        lastReachedIdRef.current !== null &&
+        lastReachedIdRef.current !== nearestId;
+      const enoughTimePassed = now - lastSpokenAtRef.current >= 45_000;
+      if (changed && enoughTimePassed) {
+        speakBriefing();
+      }
+      lastReachedIdRef.current = nearestId;
+      return;
+    }
+
+    if (!routeAnalysis) {
+      lastDestIdRef.current = null;
       return;
     }
 
@@ -402,7 +484,7 @@ export function useDriverAudio(
 
     lastReachedIdRef.current = currentId;
     lastEtaMinutesRef.current = routeAnalysis.etaMinutes;
-  }, [enabled, routeAnalysis, speakBriefing, speakText]);
+  }, [enabled, isPro, locationSummary, routeAnalysis, speakBriefing, speakText]);
 
   useEffect(() => {
     return () => {

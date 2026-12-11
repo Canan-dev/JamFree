@@ -3,6 +3,7 @@ import {
   getPushSubscriptions,
   removePushSubscriptions,
 } from '@/lib/push-store';
+import { APP_VERSION } from '@/lib/version';
 import { getConfiguredWebPush } from '@/lib/web-push';
 
 export async function POST(req: NextRequest) {
@@ -43,9 +44,11 @@ export async function POST(req: NextRequest) {
   }
 
   const payload = JSON.stringify({
-    title: 'JamFree Update Available 🚀',
+    title: `JamFree v${APP_VERSION} Available 🚀`,
     body: 'New Kampala traffic routes & features are ready. Tap to update!',
-    url: '/?updateAvailable=1',
+    url: `/?updateAvailable=1&v=${encodeURIComponent(APP_VERSION)}`,
+    version: APP_VERSION,
+    tag: 'jamfree-app-update',
   });
 
   const expiredEndpoints: string[] = [];

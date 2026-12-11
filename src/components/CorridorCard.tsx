@@ -30,6 +30,7 @@ interface CorridorCardProps {
   isSelected: boolean;
   distanceLabel?: string | null;
   isPro?: boolean;
+  nowMs?: number | null;
   onOpenProModal?: () => void;
   onSelect: (corridor: Corridor) => void;
   onFocusBypass: (corridorId: string) => void;
@@ -42,6 +43,7 @@ export function CorridorCard({
   isSelected,
   distanceLabel,
   isPro = false,
+  nowMs = null,
   onOpenProModal,
   onSelect,
   onFocusBypass,
@@ -100,7 +102,7 @@ export function CorridorCard({
 
           {isPro && (
             <span className="text-[11px] text-[#9ca3af]">
-              {formatRelativeTime(corridor.updatedAt)}
+              {formatRelativeTime(corridor.updatedAt, nowMs)}
             </span>
           )}
 

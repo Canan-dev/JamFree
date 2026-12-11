@@ -34,6 +34,7 @@ import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SavedRushHourRoutesCard } from '@/components/SavedRushHourRoutesCard';
 import { SplashScreen } from '@/components/SplashScreen';
+import { INITIAL_KAMPALA_CORRIDORS } from '@/data/kampala-corridors';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
@@ -83,11 +84,55 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
+const CORRIDORS_CACHE_KEY = 'jamfree_corridors_cache_v1';
+const PRO_STATUS_CACHE_KEY = 'jamfree_pro_status_cache_v1';
+
+function readCachedCorridors(): Corridor[] {
+  if (typeof window === 'undefined') return INITIAL_KAMPALA_CORRIDORS;
+  try {
+    const raw = window.localStorage.getItem(CORRIDORS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Corridor[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return INITIAL_KAMPALA_CORRIDORS;
+}
+
+function readCachedProStatus(): ProStatusState {
+  const fallback: ProStatusState = {
+    isPro: false,
+    expiresAt: null,
+    phone: null,
+    planType: null,
+  };
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(PRO_STATUS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ProStatusState;
+      if (typeof parsed.isPro === 'boolean') return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
 export function JamFreeApp() {
-  const { updateAvailable, updating, applyUpdate, dismissUpdate } =
-    usePwaUpdate();
-  const [corridors, setCorridors] = useState<Corridor[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    updateAvailable,
+    updating,
+    updateProgress,
+    installedVersion,
+    latestVersion,
+    applyUpdate,
+    dismissUpdate,
+  } = usePwaUpdate();
+  const [corridors, setCorridors] = useState<Corridor[]>(readCachedCorridors);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppTab>('map');
@@ -107,12 +152,9 @@ export function JamFreeApp() {
   const [updateAlertsEnabled, setUpdateAlertsEnabled] = useState(false);
   const [jamAlertsEnabled, setJamAlertsEnabled] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
-  const [proStatus, setProStatus] = useState<ProStatusState>({
-    isPro: false,
-    expiresAt: null,
-    phone: null,
-    planType: null,
-  });
+  const [proStatus, setProStatus] = useState<ProStatusState>(
+    readCachedProStatus
+  );
   const [proModalOpen, setProModalOpen] = useState(false);
   const [proModalInitialView, setProModalInitialView] = useState<
     'upgrade' | 'access'
@@ -310,11 +352,27 @@ export function JamFreeApp() {
 
     const checkStatus = async () => {
       try {
-        const res = await fetch('/api/user/status', { cache: 'no-store' });
+        const res = await fetch('/api/user/status', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000),
+        });
         if (!res.ok || !active) return false;
         const data = (await res.json()) as ProStatusState;
         if (!active) return false;
         setProStatus(data);
+        try {
+          window.localStorage.setItem(
+            PRO_STATUS_CACHE_KEY,
+            JSON.stringify({
+              isPro: data.isPro,
+              expiresAt: data.expiresAt,
+              phone: data.phone,
+              planType: data.planType,
+            })
+          );
+        } catch {
+          // ignore
+        }
         if (data.recoveryCode) {
           setSavedRecoveryCode(data.recoveryCode);
           try {
@@ -501,13 +559,21 @@ export function JamFreeApp() {
       try {
         const res = await fetch('/api/traffic', {
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(4000),
         });
         if (!res.ok) return;
         const data = (await res.json()) as { corridors?: Corridor[] };
         if (!Array.isArray(data.corridors)) return;
         const now = Date.now();
         setCorridors(data.corridors);
+        try {
+          window.localStorage.setItem(
+            CORRIDORS_CACHE_KEY,
+            JSON.stringify(data.corridors)
+          );
+        } catch {
+          // ignore
+        }
         setLastUpdatedTime(now);
         setLastUpdatedLabel('Updated just now');
       } catch {
@@ -526,12 +592,20 @@ export function JamFreeApp() {
       try {
         const res = await fetch('/api/traffic', {
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(4000),
         });
         if (!res.ok || !active) return;
         const data = (await res.json()) as { corridors?: Corridor[] };
         if (!active || !Array.isArray(data.corridors)) return;
         setCorridors(data.corridors);
+        try {
+          window.localStorage.setItem(
+            CORRIDORS_CACHE_KEY,
+            JSON.stringify(data.corridors)
+          );
+        } catch {
+          // ignore
+        }
         setLastUpdatedTime(Date.now());
         setLastUpdatedLabel('Updated just now');
       } catch {
@@ -869,14 +943,11 @@ export function JamFreeApp() {
     corridors,
     locationSummary,
     routeAnalysis,
-    hasMoved60m
+    hasMoved60m,
+    proStatus.isPro
   );
 
   const handleToggleDriverMode = () => {
-    if (!driverAudio.enabled && !proStatus.isPro) {
-      openProModal('upgrade');
-      return;
-    }
     if (!driverAudio.enabled && !location.coords) {
       location.requestLocation(true, true);
     }
@@ -884,10 +955,6 @@ export function JamFreeApp() {
   };
 
   const handleStartDriverMode = () => {
-    if (!proStatus.isPro) {
-      openProModal('upgrade');
-      return;
-    }
     if (!location.coords) {
       location.requestLocation(true, true);
     }
@@ -1183,7 +1250,7 @@ export function JamFreeApp() {
                 </div>
               </div>
               <span className="shrink-0 text-[11px] text-[#6b7280]">
-                {formatRelativeTime(c.updatedAt)}
+                {formatRelativeTime(c.updatedAt, nowMs)}
               </span>
             </button>
           );
@@ -1548,6 +1615,20 @@ export function JamFreeApp() {
           </div>
         )}
       </div>
+
+      {/* App Version Badge */}
+      <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#11151c] px-4 py-3">
+        <div>
+          <p className="text-xs font-semibold text-white">App Version</p>
+          <p className="text-[11px] text-[#9ca3af]">
+            Installed build on this device
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/35 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
+          JamFree v{installedVersion}
+        </span>
+      </div>
     </div>
   );
 
@@ -1631,6 +1712,7 @@ export function JamFreeApp() {
                     : null
                 }
                 isPro={proStatus.isPro}
+                nowMs={nowMs}
                 onOpenProModal={() => openProModal('upgrade')}
                 onSelect={(c) => setSelectedId(c.id)}
                 onFocusBypass={handleFocusCorridor}
@@ -1647,30 +1729,30 @@ export function JamFreeApp() {
       <SplashScreen dataReady={!loading} />
 
       {/* Top Navigation Bar */}
-      <header className="liquid-glass-header pt-safe relative z-20 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 opacity-100 sm:gap-2 sm:px-3 md:px-5">
-        <div className="relative z-20 flex min-w-0 shrink items-center gap-2 opacity-100 sm:gap-2.5">
-          <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-[#fa0001] shadow-sm sm:h-9 sm:w-9">
+      <header className="liquid-glass-header pt-safe relative z-30 flex shrink-0 flex-nowrap items-center justify-between gap-1.5 px-2.5 pb-2.5 opacity-100 sm:gap-2 sm:px-3 md:px-5">
+        <div className="relative z-30 flex min-w-0 shrink items-center gap-2 opacity-100 sm:gap-2.5">
+          <div className="relative z-30 h-8 w-8 shrink-0 overflow-hidden rounded-xl border border-white/20 bg-[#fa0001] opacity-100 shadow-sm sm:h-9 sm:w-9">
             <Image
               src="/logo.png?v=2"
               alt="JamFree"
               fill
               unoptimized
               sizes="36px"
-              className="object-cover"
+              className="object-cover opacity-100"
             />
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold leading-tight tracking-tight text-white sm:text-base">
+          <div className="relative z-30 min-w-0 opacity-100">
+            <h1 className="truncate text-sm font-bold leading-tight tracking-tight text-white opacity-100 sm:text-base">
               Jam<span className="text-[#22c55e]">Free</span>
             </h1>
-            <p className="truncate text-[10px] text-slate-300 sm:text-[11px]">
+            <p className="truncate text-[10px] text-slate-200 opacity-100 sm:text-[11px]">
               Kampala Live Traffic
             </p>
           </div>
         </div>
 
         {/* Desktop Center Liquid Glass Segmented Navigation */}
-        <div className="hidden lg:block">
+        <div className="relative z-30 hidden opacity-100 lg:block">
           <LiquidGlassSegmentedBar
             ariaLabel="Primary navigation"
             value={activeTab}
@@ -1690,10 +1772,10 @@ export function JamFreeApp() {
         </div>
 
         {/* Right Controls: Live clock, Driver Mode, Refresh */}
-        <div className="relative z-20 flex shrink-0 flex-nowrap items-center gap-1.5 opacity-100 sm:gap-2">
-          <div className="hidden items-center gap-1.5 px-2 text-xs text-[var(--lg-text-muted)] xl:flex">
+        <div className="relative z-30 flex shrink-0 flex-nowrap items-center gap-1.5 opacity-100 sm:gap-2">
+          <div className="hidden items-center gap-1.5 px-2 text-xs text-slate-300 opacity-100 xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
-            <span className="font-medium text-[var(--lg-text)]">Live</span>
+            <span className="font-medium text-white">Live</span>
             {clockLabel && <span>{clockLabel}</span>}
           </div>
 
@@ -1705,14 +1787,14 @@ export function JamFreeApp() {
               proStatus.isPro ? 'JamFree Pro active' : 'Upgrade to JamFree Pro'
             }
             {...glassHandlers}
-            className={`liquid-glass-pill liquid-glass-interactive flex min-h-[36px] shrink-0 items-center gap-1 px-2.5 py-1.5 text-xs font-bold transition sm:min-h-[38px] sm:px-3 ${
+            className={`relative z-30 flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-bold opacity-100 shadow-sm transition sm:min-h-[38px] sm:px-3 ${
               proStatus.isPro
-                ? '!border-amber-400/50 !bg-amber-500/20 !text-amber-300'
-                : '!border-amber-400/40 !bg-amber-400/15 !text-amber-300 hover:!bg-amber-400/25'
+                ? 'border-amber-400/60 bg-amber-500/25 text-amber-300'
+                : 'border-amber-400/50 bg-amber-400/20 text-amber-300 hover:bg-amber-400/30'
             }`}
           >
-            <Crown className="relative z-10 h-3.5 w-3.5 shrink-0" />
-            <span className="relative z-10 whitespace-nowrap">
+            <Crown className="relative z-20 h-3.5 w-3.5 shrink-0 opacity-100" />
+            <span className="relative z-20 whitespace-nowrap opacity-100">
               {proStatus.isPro ? 'Pro' : 'Go Pro'}
             </span>
           </motion.button>
@@ -1724,19 +1806,19 @@ export function JamFreeApp() {
             disabled={!driverAudio.supported}
             aria-pressed={driverAudio.enabled}
             {...glassHandlers}
-            className={`liquid-glass-pill liquid-glass-interactive flex min-h-[36px] shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold transition sm:min-h-[38px] sm:px-3.5 ${
+            className={`relative z-30 flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold opacity-100 shadow-sm transition sm:min-h-[38px] sm:px-3.5 ${
               driverAudio.enabled
-                ? '!border-[#22c55e]/60 !bg-[#22c55e] !text-[#090b0e]'
-                : 'hover:border-white/30'
+                ? 'border-[#22c55e]/70 bg-[#22c55e] text-[#090b0e]'
+                : 'border-white/20 bg-[#171c25] text-white hover:border-white/35'
             }`}
           >
             {driverAudio.enabled ? (
-              <Volume2 className="relative z-10 h-4 w-4" />
+              <Volume2 className="relative z-20 h-4 w-4 opacity-100" />
             ) : (
-              <VolumeX className="relative z-10 h-4 w-4 opacity-75" />
+              <VolumeX className="relative z-20 h-4 w-4 opacity-100" />
             )}
-            <span className="relative z-10 hidden sm:inline">
-              {proStatus.isPro ? 'Driver Mode' : 'Driver (Pro)'}
+            <span className="relative z-20 hidden opacity-100 sm:inline">
+              Driver Mode
             </span>
           </motion.button>
 
@@ -1746,10 +1828,10 @@ export function JamFreeApp() {
             onClick={() => fetchCorridors(true)}
             aria-label="Refresh traffic status"
             {...glassHandlers}
-            className="liquid-glass-pill liquid-glass-interactive flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center sm:min-h-[38px] sm:min-w-[38px]"
+            className="relative z-30 flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-full border border-white/20 bg-[#171c25] text-white opacity-100 shadow-sm transition hover:border-white/35 sm:min-h-[38px] sm:min-w-[38px]"
           >
             <RefreshCw
-              className={`relative z-10 h-4 w-4 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
+              className={`relative z-20 h-4 w-4 opacity-100 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
             />
           </motion.button>
         </div>
@@ -1757,31 +1839,49 @@ export function JamFreeApp() {
 
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {updateAvailable && (
-          <div className="pointer-events-none absolute bottom-[76px] left-0 right-0 z-[900] flex justify-center lg:bottom-3">
+        {updating && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[66px] z-[920] flex justify-center px-3 lg:bottom-4">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-auto w-full max-w-md rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 p-3.5 shadow-[0_14px_36px_rgba(0,0,0,0.6)] backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-white">
+                <span className="flex items-center gap-2">
+                  <ArrowUpCircle className="h-4 w-4 animate-spin text-[#38bdf8]" />
+                  <span>Updating JamFree to v{latestVersion}...</span>
+                </span>
+                <span className="font-mono text-[#38bdf8]">{updateProgress}%</span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#38bdf8] to-[#22c55e] transition-all duration-300 ease-out"
+                  style={{ width: `${updateProgress}%` }}
+                />
+              </div>
+            </motion.div>
+          </div>
+        )}
+        {updateAvailable && !updating && (
+          <div className="pointer-events-none absolute bottom-[66px] left-0 right-0 z-[900] flex justify-center lg:bottom-3">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               className="pointer-events-auto mx-auto flex w-[calc(100%-24px)] max-w-md items-center justify-between gap-2.5 rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
             >
               <div className="flex min-w-0 items-center gap-2">
-                <ArrowUpCircle
-                  className={`h-4 w-4 shrink-0 text-[#38bdf8] ${
-                    updating ? 'animate-spin' : 'animate-pulse'
-                  }`}
-                />
+                <ArrowUpCircle className="h-4 w-4 shrink-0 animate-pulse text-[#38bdf8]" />
                 <span className="truncate text-xs font-semibold text-white">
-                  New JamFree update ready
+                  Update to v{latestVersion} Available
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={updating}
                   onClick={() => void applyUpdate()}
-                  className="rounded-xl bg-[#38bdf8] px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-[#7dd3fc] disabled:opacity-60"
+                  className="rounded-xl bg-[#38bdf8] px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-[#7dd3fc]"
                 >
-                  {updating ? 'Updating…' : 'Update Now'}
+                  Update Now
                 </button>
                 <button
                   type="button"
@@ -1815,7 +1915,34 @@ export function JamFreeApp() {
             </button>
           </div>
         )}
-        {driverAudio.enabled && routeAnalysis && (
+        {driverAudio.enabled && !proStatus.isPro && (
+          <div className="z-10 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#11151c] px-3 py-2 text-xs text-white md:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#22c55e]" />
+              <p className="truncate text-slate-100">
+                <span className="font-semibold text-[#4ade80]">Driver Mode:</span>{' '}
+                {driverAudio.briefingText}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={driverAudio.speakBriefing}
+                className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20"
+              >
+                Speak
+              </button>
+              <button
+                type="button"
+                onClick={() => openProModal('upgrade')}
+                className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-[#090b0e] hover:bg-amber-300"
+              >
+                Pro ETA
+              </button>
+            </div>
+          </div>
+        )}
+        {driverAudio.enabled && proStatus.isPro && routeAnalysis && (
           <div
             className={`z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs md:px-5 ${
               routeAnalysis.arrived
@@ -2086,8 +2213,8 @@ export function JamFreeApp() {
         onOpenProModal={() => openProModal('upgrade')}
       />
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) — Floating pill at bottom: 10px with no wrapper bar */}
-      <div className="fixed bottom-[10px] left-3 right-3 z-30 lg:hidden">
+      {/* Mobile Bottom Navigation Bar (< 1024px) — Flush cleanly at bottom of iPhone viewport */}
+      <div className="fixed bottom-[max(4px,env(safe-area-inset-bottom))] left-2.5 right-2.5 z-30 lg:hidden">
         <LiquidGlassSegmentedBar
           ariaLabel="Mobile navigation"
           fullWidth
