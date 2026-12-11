@@ -223,15 +223,17 @@ export function ProUpgradeModal({
       });
       const data = (await res.json()) as {
         ok?: boolean;
+        checkoutUrl?: string;
+        checkout_url?: string;
         reference?: string;
         error?: string;
       };
-      if (!res.ok || !data.ok || !data.reference) {
+      const nextCheckoutUrl = data.checkoutUrl || data.checkout_url;
+      if (!res.ok || !nextCheckoutUrl) {
         setError(data.error || 'Could not start payment. Check your details.');
         return;
       }
-      setPollTimedOut(false);
-      setPendingReference(data.reference);
+      window.location.href = nextCheckoutUrl;
     } catch {
       setError('Network error. Please check your connection and try again.');
     } finally {

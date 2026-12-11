@@ -20,42 +20,13 @@ import { redisSetJson } from '@/lib/redis';
 import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
 
 const ORDER_TTL_SECONDS = 2 * 60 * 60;
-const MARZPAY_COLLECT_URL = 'https://wallet.wearemarz.com/api/v1/collect-money';
-
-export const maxDuration = 60;
-
-function hasNonByteStringChar(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    if (value.charCodeAt(i) > 255) return true;
-  }
-  return false;
-}
 
 export async function POST(req: NextRequest) {
-  const marzCredentials = process.env.MARZPAY_API_CREDENTIALS?.trim();
-  const webhookSecret = process.env.MARZPAY_WEBHOOK_SECRET?.trim();
-  if (!marzCredentials || !webhookSecret) {
+  const apiKey = process.env.NARDOPAY_API_KEY?.trim();
+  if (!apiKey) {
     return NextResponse.json(
-      { error: 'MarzPay payments are not configured on the server yet.' },
+      { error: 'NardoPay payments are not configured on the server yet.' },
       { status: 503 }
-    );
-  }
-  if (hasNonByteStringChar(marzCredentials)) {
-    return NextResponse.json(
-      {
-        error:
-          'Server configuration error: MARZPAY_API_CREDENTIALS contains invalid or masked characters (e.g. "•"). Please re-paste the plain-text Base64 credentials in Vercel.',
-      },
-      { status: 500 }
-    );
-  }
-  if (hasNonByteStringChar(webhookSecret)) {
-    return NextResponse.json(
-      {
-        error:
-          'Server configuration error: MARZPAY_WEBHOOK_SECRET contains invalid or masked characters (e.g. "•"). Please re-paste the plain-text secret in Vercel.',
-      },
-      { status: 500 }
     );
   }
 
@@ -105,7 +76,8 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = rawPlan as ProPlanId;
-  const amount = PRO_PLANS[plan].amountUgx;
+  const planConfig = PRO_PLANS[plan];
+  const amount = planConfig.amountUgx;
   const ip = getClientIp(req);
 
   const existingUser = await getUserRecord(e164Phone);
@@ -135,102 +107,196 @@ export async function POST(req: NextRequest) {
     pinHash = await hashSecret(rawPin.trim());
   }
 
-  const reference = crypto.randomUUID();
+  const reference = `jf_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
   const pendingOrder: PendingOrderRecord = {
     reference,
+    orderId: reference,
     phone: e164Phone,
     pinHash,
     plan,
     amount,
+    amountUgx: amount,
+    currency: 'UGX',
     status: 'pending',
     createdAt: new Date().toISOString(),
   };
 
   await redisSetJson(orderRedisKey(reference), pendingOrder, ORDER_TTL_SECONDS);
 
-  const callbackUrl = `https://jamfree.vercel.app/api/payments/webhook?token=${encodeURIComponent(webhookSecret)}`;
-  const relayBaseUrl = process.env.MARZPAY_RELAY_URL?.trim().replace(/\/+$/, '');
-  const collectUrl = relayBaseUrl
-    ? `${relayBaseUrl}/collect-money`
-    : MARZPAY_COLLECT_URL;
+  const appUrl = (
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://jamfree.vercel.app'
+  ).replace(/\/+$/, '');
+  const nardoEndpoint =
+    process.env.NARDOPAY_API_URL?.trim() ||
+    'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-payment-link-api';
+
+  const e164Digits = e164Phone.replace(/\D/g, '');
+  const syntheticEmail = `${e164Digits}@pay.jamfree.app`;
 
   try {
-    const marzRes = await fetch(collectUrl, {
+    const nardoRes = await fetch(nardoEndpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Basic ${marzCredentials}`,
+        Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        ...(relayBaseUrl ? { 'x-relay-secret': webhookSecret } : {}),
       },
       body: JSON.stringify({
-        phone_number: e164Phone,
+        link_type: 'payment',
+        product_name: `JamFree Pro — ${planConfig.name}`,
+        amount_mode: 'fixed',
         amount,
-        country: 'UG',
-        reference,
-        description: 'JamFree Pro Pass',
-        callback_url: callbackUrl,
+        currency: 'UGX',
+        description: `JamFree Pro (${planConfig.subtitle})`,
+        phone: e164Phone,
+        customer_phone: e164Phone,
+        redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,
+        webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
+        metadata: {
+          orderId: reference,
+          reference,
+          phone: e164Phone,
+          plan,
+        },
       }),
     });
 
-    const rawText = await marzRes.text();
-    let marzData: {
-      status?: string;
-      success?: boolean;
+    const rawText = await nardoRes.text();
+    let nardoData: {
+      url?: string;
+      checkout_url?: string;
+      payment_url?: string;
+      link?: string;
+      link_code?: string;
+      payment_link?: { url?: string; checkout_url?: string; link_code?: string };
+      data?: {
+        url?: string;
+        checkout_url?: string;
+        payment_url?: string;
+        link?: string;
+        link_code?: string;
+      };
       message?: string;
       error?: string;
       details?: string;
     } = {};
     try {
-      marzData = JSON.parse(rawText) as typeof marzData;
+      nardoData = JSON.parse(rawText) as typeof nardoData;
     } catch {
       // Non-JSON response
     }
 
-    const explicitFailure =
-      marzData.success === false ||
-      String(marzData.status ?? '').toLowerCase() === 'error' ||
-      String(marzData.status ?? '').toLowerCase() === 'failed';
+    const baseCheckoutUrl =
+      nardoData.url ||
+      nardoData.checkout_url ||
+      nardoData.payment_url ||
+      nardoData.link ||
+      nardoData.payment_link?.url ||
+      nardoData.payment_link?.checkout_url ||
+      nardoData.data?.url ||
+      nardoData.data?.checkout_url ||
+      nardoData.data?.payment_url ||
+      nardoData.data?.link;
 
-    if (!marzRes.ok || explicitFailure) {
-      const targetLabel = relayBaseUrl ? 'MARZPAY_RELAY_URL' : 'wallet.wearemarz.com';
+    if (!nardoRes.ok || !baseCheckoutUrl) {
       console.error(
-        `MarzPay collect-money error via ${targetLabel} (HTTP ${marzRes.status}):`,
+        `NardoPay create-payment-link error (HTTP ${nardoRes.status}):`,
         rawText
       );
       const specificError =
-        marzData.error ||
-        marzData.message ||
-        marzData.details ||
-        (rawText ? rawText.slice(0, 500) : 'Empty response');
+        nardoData.error ||
+        nardoData.message ||
+        nardoData.details ||
+        (rawText && rawText.length < 300 ? rawText : '') ||
+        `NardoPay returned HTTP ${nardoRes.status}`;
       return NextResponse.json(
-        {
-          error: `${targetLabel} HTTP ${marzRes.status}: ${specificError}`,
-          statusCode: marzRes.status,
-          upstreamError: specificError,
-        },
-        { status: marzRes.ok ? 502 : marzRes.status }
+        { error: specificError },
+        { status: nardoRes.ok ? 502 : nardoRes.status }
       );
+    }
+
+    let finalCheckoutUrl = baseCheckoutUrl;
+    const linkCode =
+      nardoData.link_code ||
+      nardoData.payment_link?.link_code ||
+      nardoData.data?.link_code ||
+      baseCheckoutUrl.match(/\/p\/([^/?#]+)/)?.[1];
+
+    if (linkCode) {
+      try {
+        const sessionEndpoint =
+          'https://mczqwqsvumfsneoknlep.supabase.co/functions/v1/create-checkout-session';
+        const sessionRes = await fetch(sessionEndpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            link_code: linkCode,
+            customer: {
+              email: syntheticEmail,
+              phone: e164Phone,
+            },
+            client_reference_id: reference,
+            customer_id: e164Phone,
+            metadata: {
+              orderId: reference,
+              reference,
+              phone: e164Phone,
+              plan,
+            },
+            success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,
+            cancel_url: `${appUrl}/?payment=cancelled`,
+          }),
+        });
+        const sessionRaw = await sessionRes.text();
+        if (sessionRes.ok) {
+          const sessionData = JSON.parse(sessionRaw) as {
+            url?: string;
+            checkout_url?: string;
+          };
+          const sessionUrl = sessionData.url || sessionData.checkout_url;
+          if (sessionUrl) {
+            finalCheckoutUrl = sessionUrl;
+          }
+        } else {
+          console.warn(
+            `NardoPay create-checkout-session returned HTTP ${sessionRes.status}: ${sessionRaw}`
+          );
+        }
+      } catch (sessionErr) {
+        console.error('NardoPay create-checkout-session network error:', sessionErr);
+      }
+    }
+
+    try {
+      const parsedUrl = new URL(finalCheckoutUrl);
+      if (!parsedUrl.searchParams.has('phone')) {
+        parsedUrl.searchParams.set('phone', e164Phone);
+      }
+      if (!parsedUrl.searchParams.has('customer_phone')) {
+        parsedUrl.searchParams.set('customer_phone', e164Phone);
+      }
+      finalCheckoutUrl = parsedUrl.toString();
+    } catch {
+      // Keep original URL string if URL parsing fails
     }
 
     const res = NextResponse.json({
       ok: true,
+      checkoutUrl: finalCheckoutUrl,
+      checkout_url: finalCheckoutUrl,
       reference,
+      orderId: reference,
     });
     setSessionCookie(res, e164Phone);
     return res;
   } catch (err) {
-    const targetLabel = relayBaseUrl ? 'MARZPAY_RELAY_URL' : 'wallet.wearemarz.com';
-    const errMsg = err instanceof Error ? err.message : String(err);
-    const causeMsg =
-      err instanceof Error && err.cause instanceof Error
-        ? ` (${err.cause.message})`
-        : '';
-    console.error(`MarzPay network error (${targetLabel}):`, err);
+    console.error('NardoPay network error:', err);
     return NextResponse.json(
-      {
-        error: `Payment gateway error (${targetLabel}): ${errMsg}${causeMsg}`,
-      },
+      { error: 'Payment gateway unreachable. Please try again.' },
       { status: 502 }
     );
   }

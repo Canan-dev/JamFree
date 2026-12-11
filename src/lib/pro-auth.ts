@@ -66,6 +66,7 @@ export interface PendingOrderRecord {
   plan: ProPlanId;
   amount: number;
   amountUgx?: number;
+  currency?: string;
   status: 'pending' | 'paid' | 'failed';
   createdAt: string;
 }
