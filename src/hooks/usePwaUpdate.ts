@@ -43,6 +43,8 @@ export function usePwaUpdate() {
   const [dismissed, setDismissed] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateProgress, setUpdateProgress] = useState(0);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateCheckMessage, setUpdateCheckMessage] = useState<string | null>(null);
   const [installedVersion, setInstalledVersion] = useState<string>(() => {
     if (typeof window === 'undefined') return APP_VERSION;
     return readSavedVersion() ?? APP_VERSION;
@@ -244,6 +246,54 @@ export function usePwaUpdate() {
     setDismissed(true);
   }, []);
 
+  const checkForUpdates = useCallback(async () => {
+    setCheckingUpdate(true);
+    setUpdateCheckMessage(null);
+    setDismissed(false);
+
+    try {
+      let foundUpdate = false;
+      const reg =
+        registrationRef.current ??
+        (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+          ? await navigator.serviceWorker.getRegistration()
+          : undefined);
+
+      if (reg) {
+        registrationRef.current = reg;
+        await reg.update().catch(() => undefined);
+        if (reg.waiting) {
+          foundUpdate = true;
+          setLatestVersion((prev) => prev || APP_VERSION);
+          setUpdateAvailable(true);
+        }
+      }
+
+      const res = await fetch('/api/version', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { version?: string };
+        const serverVersion = data.version?.trim();
+        if (serverVersion && serverVersion !== installedVersion) {
+          foundUpdate = true;
+          latestVersionRef.current = serverVersion;
+          setLatestVersion(serverVersion);
+          setUpdateAvailable(true);
+        }
+      }
+
+      if (!foundUpdate) {
+        setUpdateCheckMessage(`You're up to date (v${installedVersion})`);
+      }
+    } catch {
+      setUpdateCheckMessage('Unable to check right now. Try again.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [installedVersion]);
+
   const applyUpdate = useCallback(async () => {
     setUpdating(true);
     setUpdateProgress(8);
@@ -313,9 +363,12 @@ export function usePwaUpdate() {
     updateAvailable: updateAvailable && !dismissed,
     updating,
     updateProgress,
+    checkingUpdate,
+    updateCheckMessage,
     installedVersion,
     latestVersion,
     applyUpdate,
     dismissUpdate,
+    checkForUpdates,
   };
 }

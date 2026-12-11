@@ -5,7 +5,6 @@ import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowRight,
-  ArrowUpCircle,
   Bell,
   CheckCircle2,
   Copy,
@@ -127,10 +126,13 @@ export function JamFreeApp() {
     updateAvailable,
     updating,
     updateProgress,
+    checkingUpdate,
+    updateCheckMessage,
     installedVersion,
     latestVersion,
     applyUpdate,
     dismissUpdate,
+    checkForUpdates,
   } = usePwaUpdate();
   const [corridors, setCorridors] = useState<Corridor[]>(readCachedCorridors);
   const [loading, setLoading] = useState(false);
@@ -1617,18 +1619,36 @@ export function JamFreeApp() {
         )}
       </div>
 
-      {/* App Version Badge */}
-      <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#11151c] px-4 py-3">
-        <div>
-          <p className="text-xs font-semibold text-white">App Version</p>
-          <p className="text-[11px] text-[#9ca3af]">
-            Installed build on this device
-          </p>
+      {/* App Version Badge & Manual Update Check */}
+      <div className="rounded-2xl border border-white/10 bg-[#11151c] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            <p className="text-xs font-semibold text-white">App Version</p>
+            <p className="text-[11px] text-[#9ca3af]">
+              Installed build on this device
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/35 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
+              JamFree v{installedVersion}
+            </span>
+            <button
+              type="button"
+              onClick={() => void checkForUpdates()}
+              disabled={checkingUpdate || updating}
+              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-3 py-1 text-xs font-semibold text-[#7dd3fc] transition hover:bg-[#38bdf8]/25 active:scale-95 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+              />
+              <span>{checkingUpdate ? 'Checking…' : 'Check for Updates'}</span>
+            </button>
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/35 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
-          JamFree v{installedVersion}
-        </span>
+        {updateCheckMessage && !updateAvailable && (
+          <p className="mt-2 text-[11px] text-[#9ca3af]">{updateCheckMessage}</p>
+        )}
       </div>
     </div>
   );
@@ -1841,20 +1861,30 @@ export function JamFreeApp() {
       {/* MAIN CONTENT */}
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {updating && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-[66px] z-[920] flex justify-center px-3 lg:bottom-4">
+          <div
+            className="pointer-events-none fixed left-1/2 z-[950] w-[calc(100%-32px)] max-w-sm -translate-x-1/2"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 68px)' }}
+          >
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto w-full max-w-md rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 p-3.5 shadow-[0_14px_36px_rgba(0,0,0,0.6)] backdrop-blur-md"
+              className="pointer-events-auto rounded-2xl p-3.5"
+              style={{
+                background: 'rgba(18, 22, 30, 0.88)',
+                backdropFilter: 'blur(22px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(22px) saturate(180%)',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
+              }}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-white">
                 <span className="flex items-center gap-2">
-                  <ArrowUpCircle className="h-4 w-4 animate-spin text-[#38bdf8]" />
+                  <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
                   <span>Updating JamFree to v{latestVersion}...</span>
                 </span>
                 <span className="font-mono text-[#38bdf8]">{updateProgress}%</span>
               </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#38bdf8] to-[#22c55e] transition-all duration-300 ease-out"
                   style={{ width: `${updateProgress}%` }}
@@ -1864,23 +1894,38 @@ export function JamFreeApp() {
           </div>
         )}
         {updateAvailable && !updating && (
-          <div className="pointer-events-none absolute bottom-[66px] left-0 right-0 z-[900] flex justify-center lg:bottom-3">
+          <div
+            className="pointer-events-none fixed left-1/2 z-[950] w-[calc(100%-32px)] max-w-sm -translate-x-1/2"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 68px)' }}
+          >
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto mx-auto flex w-[calc(100%-24px)] max-w-md items-center justify-between gap-2.5 rounded-2xl border border-[#38bdf8]/45 bg-[#0f172a]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-md"
+              className="pointer-events-auto flex items-center justify-between gap-2.5 rounded-full px-3.5 py-2.5"
+              style={{
+                background: 'rgba(18, 22, 30, 0.88)',
+                backdropFilter: 'blur(22px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(22px) saturate(180%)',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
+              }}
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <ArrowUpCircle className="h-4 w-4 shrink-0 animate-pulse text-[#38bdf8]" />
-                <span className="truncate text-xs font-semibold text-white">
-                  Update to v{latestVersion} Available
-                </span>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-white">
+                    New Update Available
+                  </p>
+                  <p className="truncate text-[10px] text-[#7dd3fc]">
+                    JamFree v{latestVersion} ready
+                  </p>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void applyUpdate()}
-                  className="rounded-xl bg-[#38bdf8] px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-[#7dd3fc]"
+                  className="rounded-full bg-[#38bdf8] px-3.5 py-1.5 text-xs font-bold text-[#090b0e] shadow-sm transition hover:bg-[#7dd3fc] active:scale-95"
                 >
                   Update Now
                 </button>
@@ -1888,7 +1933,7 @@ export function JamFreeApp() {
                   type="button"
                   onClick={dismissUpdate}
                   aria-label="Dismiss update banner"
-                  className="rounded-lg p-1 text-[#9ca3af] transition hover:bg-white/10 hover:text-white"
+                  className="rounded-full p-1 text-[#9ca3af] transition hover:bg-white/10 hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
