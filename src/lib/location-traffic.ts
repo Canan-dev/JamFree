@@ -5,6 +5,7 @@ export interface UserCoordinates {
   lng: number;
   accuracy?: number;
   heading?: number | null;
+  speed?: number | null;
   isSimulated?: boolean;
   label?: string;
 }

@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdBanner } from '@/components/AdBanner';
 import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
+import { DriverModeHud } from '@/components/DriverModeHud';
 import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SavedRushHourRoutesCard } from '@/components/SavedRushHourRoutesCard';
@@ -37,6 +38,7 @@ import { INITIAL_KAMPALA_CORRIDORS } from '@/data/kampala-corridors';
 import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import {
   analyzeLocationTraffic,
   distanceToCorridorKm,
@@ -46,7 +48,6 @@ import {
 import {
   analyzeDestinationRoute,
   DestinationPlace,
-  formatEtaDuration,
   trimRouteToOrigin,
 } from '@/lib/route-planner';
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
@@ -957,8 +958,7 @@ export function JamFreeApp() {
       destination,
       corridors,
       liveRouteCoordinates,
-      osrmDistanceKm,
-      hasMoved60m
+      osrmDistanceKm
     );
   }, [
     location.coords,
@@ -966,7 +966,6 @@ export function JamFreeApp() {
     corridors,
     liveRouteCoordinates,
     osrmDistanceKm,
-    hasMoved60m,
   ]);
 
   const driverAudio = useDriverAudio(
@@ -976,6 +975,28 @@ export function JamFreeApp() {
     hasMoved60m,
     proStatus.isPro
   );
+
+  // Keep phone screen awake while Driver Mode is active (Free & Pro)
+  useWakeLock(driverAudio.enabled);
+
+  const [arrivedBanner, setArrivedBanner] = useState<{ name: string } | null>(
+    null
+  );
+
+  // Automatic arrival detection (<= 45m) for Pro users in Driver Mode:
+  // play pleasant chime + spoken voice announcement and cleanly end active route tracking.
+  useEffect(() => {
+    if (!proStatus.isPro || !driverAudio.enabled || !routeAnalysis?.arrived) {
+      return;
+    }
+    const arrivedDest = routeAnalysis.destination;
+    driverAudio.announceArrival(arrivedDest.id);
+    const timer = window.setTimeout(() => {
+      setArrivedBanner({ name: arrivedDest.name });
+      setDestination(null);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [proStatus.isPro, driverAudio, routeAnalysis]);
 
   const handleToggleDriverMode = () => {
     if (!driverAudio.enabled && !location.coords) {
@@ -1993,83 +2014,19 @@ export function JamFreeApp() {
             </button>
           </div>
         )}
-        {driverAudio.enabled && !proStatus.isPro && (
-          <div className="z-10 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#11151c] px-3 py-2 text-xs text-white md:px-5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#22c55e]" />
-              <p className="truncate text-slate-100">
-                <span className="font-semibold text-[#4ade80]">Driver Mode:</span>{' '}
-                {driverAudio.briefingText}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={driverAudio.speakBriefing}
-                className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20"
-              >
-                Speak
-              </button>
-              <button
-                type="button"
-                onClick={() => openProModal('upgrade')}
-                className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-[#090b0e] hover:bg-amber-300"
-              >
-                Pro ETA
-              </button>
-            </div>
-          </div>
-        )}
-        {driverAudio.enabled && proStatus.isPro && routeAnalysis && (
-          <div
-            className={`z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs md:px-5 ${
-              routeAnalysis.arrived
-                ? 'border-[#22c55e]/40 bg-[#16a34a]/25 text-[#bbf7d0]'
-                : 'border-white/10 bg-[#11151c] text-white'
-            }`}
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${
-                  routeAnalysis.arrived ? 'bg-[#4ade80]' : 'animate-pulse bg-[#38bdf8]'
-                }`}
-              />
-              {routeAnalysis.arrived ? (
-                <p className="truncate font-semibold">
-                  Arrived at {routeAnalysis.destination.name}!
-                </p>
-              ) : (
-                <p className="truncate">
-                  <span className="font-semibold text-[#4ade80]">
-                    {formatEtaDuration(routeAnalysis.etaMinutes)} left
-                  </span>{' '}
-                  • Reached{' '}
-                  <span className="font-medium">
-                    {routeAnalysis.currentReachedName}
-                  </span>{' '}
-                  → {routeAnalysis.destination.name}
-                </p>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={driverAudio.speakBriefing}
-                className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[10px] font-semibold text-white hover:bg-white/20"
-              >
-                Speak
-              </button>
-              {routeAnalysis.arrived && (
-                <button
-                  type="button"
-                  onClick={() => setDestination(null)}
-                  className="rounded-lg bg-[#22c55e] px-2 py-1 text-[10px] font-semibold text-[#090b0e] hover:bg-[#16a34a]"
-                >
-                  End Trip
-                </button>
-              )}
-            </div>
-          </div>
+        {(driverAudio.enabled || arrivedBanner) && (
+          <DriverModeHud
+            isPro={proStatus.isPro}
+            driverModeEnabled={driverAudio.enabled}
+            coords={location.coords}
+            locationSummary={locationSummary}
+            routeAnalysis={routeAnalysis}
+            arrivedBanner={arrivedBanner}
+            onDismissArrival={() => setArrivedBanner(null)}
+            onSpeakBriefing={driverAudio.speakBriefing}
+            onOpenProModal={() => openProModal('upgrade')}
+            onFocusCorridor={handleFocusCorridor}
+          />
         )}
         {activeTab === 'map' && (
           <>
@@ -2088,7 +2045,9 @@ export function JamFreeApp() {
                       routeAnalysis?.origin ??
                       location.coords ?? { lat: 0.3476, lng: 32.5825 }
                     }
-                    routeCoordinates={liveRouteCoordinates}
+                    routeCoordinates={
+                      proStatus.isPro ? liveRouteCoordinates : null
+                    }
                     alternativeRoutes={
                       proStatus.isPro ? alternativeRouteCoordinates : null
                     }
@@ -2158,7 +2117,9 @@ export function JamFreeApp() {
                       routeAnalysis?.origin ??
                       location.coords ?? { lat: 0.3476, lng: 32.5825 }
                     }
-                    routeCoordinates={liveRouteCoordinates}
+                    routeCoordinates={
+                      proStatus.isPro ? liveRouteCoordinates : null
+                    }
                     alternativeRoutes={
                       proStatus.isPro ? alternativeRouteCoordinates : null
                     }

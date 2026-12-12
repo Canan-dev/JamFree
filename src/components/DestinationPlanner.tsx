@@ -19,6 +19,7 @@ import {
   DestinationPlace,
   DestinationRouteAnalysis,
   formatEtaDuration,
+  formatRemainingDistance,
 } from '@/lib/route-planner';
 import { STATUS_META } from '@/lib/status-styles';
 import {
@@ -343,7 +344,7 @@ export function DestinationPlanner({
                             <span>{formatEtaDuration(analysis.etaMinutes)}</span>
                           </div>
                           <p className="text-[10px] text-[#9ca3af]">
-                            {analysis.roadDistanceKm.toFixed(1)} km •{' '}
+                            {formatRemainingDistance(analysis.roadDistanceKm)} •{' '}
                             {analysis.arrivalTimeLabel}
                           </p>
                         </div>

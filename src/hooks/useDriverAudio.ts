@@ -264,6 +264,38 @@ function getSortedEnglishVoices(): SpeechSynthesisVoice[] {
   });
 }
 
+function playArrivalChime() {
+  if (typeof window === 'undefined') return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const notes = [523.25, 659.25, 783.99]; // C5 -> E5 -> G5 pleasant chime
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.12;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.48);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 1500);
+  } catch {
+    // Ignore Web Audio errors if blocked by browser autoplay policy
+  }
+}
+
 export function useDriverAudio(
   corridors: Corridor[],
   locationSummary?: LocationTrafficSummary | null,
@@ -282,6 +314,8 @@ export function useDriverAudio(
   const lastEtaMinutesRef = useRef<number | null>(null);
   const lastDestIdRef = useRef<string | null>(null);
   const arrivedAnnouncedDestIdRef = useRef<string | null>(null);
+  const last500mJamIdRef = useRef<string | null>(null);
+  const last500mSpokenAtRef = useRef<number>(0);
 
   const supported = useSyncExternalStore(
     emptySubscribe,
@@ -358,6 +392,18 @@ export function useDriverAudio(
     speakText(briefingText);
   }, [briefingText, speakText]);
 
+  const announceArrival = useCallback(
+    (destId?: string) => {
+      if (destId && arrivedAnnouncedDestIdRef.current === destId) return;
+      if (destId) {
+        arrivedAnnouncedDestIdRef.current = destId;
+      }
+      playArrivalChime();
+      speakText('You have arrived at your destination.');
+    },
+    [speakText]
+  );
+
   const selectVoice = useCallback(
     (voiceURI: string) => {
       setSelectedVoiceURI(voiceURI);
@@ -411,6 +457,31 @@ export function useDriverAudio(
       if (!locationSummary || locationSummary.outsideKampala) return;
       const nearestId = locationSummary.nearest.corridor.id;
       const now = Date.now();
+
+      // Speak basic audio warning when approaching a jammed road within 500m
+      const jammedWithin500m =
+        locationSummary.nearest.corridor.status === 'jammed' &&
+        locationSummary.nearest.distanceKm <= 0.5
+          ? locationSummary.nearest
+          : locationSummary.nearbyIssues.find(
+              (item) =>
+                item.corridor.status === 'jammed' && item.distanceKm <= 0.5
+            ) ?? null;
+
+      if (
+        jammedWithin500m &&
+        (last500mJamIdRef.current !== jammedWithin500m.corridor.id ||
+          now - last500mSpokenAtRef.current >= 60_000)
+      ) {
+        last500mJamIdRef.current = jammedWithin500m.corridor.id;
+        last500mSpokenAtRef.current = now;
+        lastReachedIdRef.current = nearestId;
+        speakText(
+          `Heads up: Traffic jam ahead on ${jammedWithin500m.corridor.name}`
+        );
+        return;
+      }
+
       const changed =
         lastReachedIdRef.current !== null &&
         lastReachedIdRef.current !== nearestId;
@@ -507,6 +578,7 @@ export function useDriverAudio(
     selectVoice,
     changeSpeed,
     speakBriefing,
+    announceArrival,
     speakText,
     stop,
   };

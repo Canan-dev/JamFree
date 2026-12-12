@@ -72,6 +72,12 @@ export function useUserLocation() {
         typeof pos.coords.heading === 'number' && Number.isFinite(pos.coords.heading)
           ? pos.coords.heading
           : null,
+      speed:
+        typeof pos.coords.speed === 'number' &&
+        Number.isFinite(pos.coords.speed) &&
+        pos.coords.speed >= 0
+          ? pos.coords.speed
+          : null,
       isSimulated: false,
     });
     setState('active');

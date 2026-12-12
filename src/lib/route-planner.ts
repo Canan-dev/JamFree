@@ -66,9 +66,29 @@ export function formatEtaDuration(minutes: number): string {
   return mins === 0 ? `${hrs} hr` : `${hrs} hr ${mins} min`;
 }
 
+export function formatRemainingDistance(km: number): string {
+  if (km < 1) {
+    return `${Math.max(0, Math.round(km * 1000))} m`;
+  }
+  return `${km.toFixed(1)} km`;
+}
+
+function polylineDistanceKm(coords: [number, number][]): number {
+  let total = 0;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    total += haversineKm(coords[i][1], coords[i][0], coords[i + 1][1], coords[i + 1][0]);
+  }
+  return total;
+}
+
 function formatArrivalClock(minutesFromNow: number): string {
   const arrival = new Date(Date.now() + minutesFromNow * 60_000);
-  return arrival.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const timeStr = arrival.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Africa/Kampala',
+  });
+  return `${timeStr} EAT`;
 }
 
 function estimateTravelMinutes(
@@ -76,7 +96,7 @@ function estimateTravelMinutes(
   status: TrafficStatus,
   routeCorridors: NearbyCorridorMatch[]
 ): number {
-  if (roadDistanceKm <= 0.15) return 0;
+  if (roadDistanceKm <= 0.045) return 0;
 
   let effectiveSpeed = SPEED_KMH[status];
   if (routeCorridors.length > 0) {
@@ -86,7 +106,7 @@ function estimateTravelMinutes(
     effectiveSpeed = avgSpeed * 0.65 + SPEED_KMH[status] * 0.35;
   }
 
-  return Math.max(2, Math.round((roadDistanceKm / Math.max(6, effectiveSpeed)) * 60));
+  return Math.max(1, Math.round((roadDistanceKm / Math.max(6, effectiveSpeed)) * 60));
 }
 
 export function trimRouteToOrigin(
@@ -116,8 +136,7 @@ export function analyzeDestinationRoute(
   destination: DestinationPlace,
   corridors: Corridor[],
   routeCoordinates?: [number, number][] | null,
-  roadDistanceOverrideKm?: number | null,
-  hasMoved60m = true
+  roadDistanceOverrideKm?: number | null
 ): DestinationRouteAnalysis | null {
   if (corridors.length === 0) return null;
 
@@ -135,14 +154,22 @@ export function analyzeDestinationRoute(
     destination.lat,
     destination.lng
   );
-  const arrived = hasMoved60m ? directDistanceKm <= 0.035 : false;
+  const arrived = Boolean(userLocation) && directDistanceKm <= 0.045;
+  const livePolylineKm =
+    routeCoordinates && routeCoordinates.length >= 2
+      ? polylineDistanceKm(routeCoordinates)
+      : null;
   const roadDistanceKm = arrived
     ? 0
-    : typeof roadDistanceOverrideKm === 'number' &&
-        Number.isFinite(roadDistanceOverrideKm) &&
-        roadDistanceOverrideKm > 0
-      ? Math.max(0.2, roadDistanceOverrideKm)
-      : Math.max(0.2, directDistanceKm * 1.32);
+    : typeof livePolylineKm === 'number' &&
+        Number.isFinite(livePolylineKm) &&
+        livePolylineKm > 0.045
+      ? livePolylineKm
+      : typeof roadDistanceOverrideKm === 'number' &&
+          Number.isFinite(roadDistanceOverrideKm) &&
+          roadDistanceOverrideKm > 0
+        ? Math.max(0.05, roadDistanceOverrideKm)
+        : Math.max(0.05, directDistanceKm * 1.32);
 
   // Closest corridor to user's current position ("where I have reached")
   const originRanked: NearbyCorridorMatch[] = corridors

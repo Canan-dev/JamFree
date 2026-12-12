@@ -993,25 +993,33 @@ export default function KampalaMap({
     }
 
     const normalizedRoute = normalizeRouteCoords(routeCoordinates);
-    const routeKey = `${destination.id}:${normalizedRoute.length}`;
+    const isNewDestination = lastFlownDestIdRef.current !== destination.id;
 
-    if (normalizedRoute.length >= 2 && lastFittedRouteKeyRef.current !== routeKey) {
-      lastFittedRouteKeyRef.current = routeKey;
+    // While Driver Mode follow-camera is active on the same destination,
+    // keep centering on the moving user dot rather than fitting bounds on every polyline trim.
+    if (followUserRef.current && !isNewDestination) {
+      return;
+    }
+
+    if (normalizedRoute.length >= 2 && lastFittedRouteKeyRef.current !== destination.id) {
+      lastFittedRouteKeyRef.current = destination.id;
       lastFlownDestIdRef.current = destination.id;
-      shouldCenterOnUserRef.current = false;
-      updateFollowingUser(false);
-      const bounds = new maplibregl.LngLatBounds(
-        normalizedRoute[0],
-        normalizedRoute[0]
-      );
-      for (const coord of normalizedRoute) {
-        bounds.extend(coord);
+      if (!followUserRef.current) {
+        shouldCenterOnUserRef.current = false;
+        updateFollowingUser(false);
+        const bounds = new maplibregl.LngLatBounds(
+          normalizedRoute[0],
+          normalizedRoute[0]
+        );
+        for (const coord of normalizedRoute) {
+          bounds.extend(coord);
+        }
+        if (routeOrigin) {
+          bounds.extend([routeOrigin.lng, routeOrigin.lat]);
+        }
+        bounds.extend([destination.lng, destination.lat]);
+        map.fitBounds(bounds, { padding: 56, maxZoom: 15.2, duration: 650 });
       }
-      if (routeOrigin) {
-        bounds.extend([routeOrigin.lng, routeOrigin.lat]);
-      }
-      bounds.extend([destination.lng, destination.lat]);
-      map.fitBounds(bounds, { padding: 56, maxZoom: 15.2, duration: 650 });
       return;
     }
 
