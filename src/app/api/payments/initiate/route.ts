@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
         description: `JamFree Pro (${planConfig.subtitle})`,
         phone: e164Phone,
         customer_phone: e164Phone,
-        redirect_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,
+        redirect_url: `${appUrl}/?payment=success&ref=${encodeURIComponent(reference)}`,
         webhook_url: 'https://jamfree.vercel.app/api/payments/webhook',
         metadata: {
           orderId: reference,
@@ -277,16 +277,26 @@ export async function POST(req: NextRequest) {
               email: rawEmail,
               plan,
             },
-            success_url: `${appUrl}/?payment=success&orderId=${encodeURIComponent(reference)}`,
+            success_url: `${appUrl}/?payment=success&ref=${encodeURIComponent(reference)}`,
             cancel_url: `${appUrl}/?payment=cancelled`,
           }),
         });
         const sessionRaw = await sessionRes.text();
         if (sessionRes.ok) {
           const sessionData = JSON.parse(sessionRaw) as {
+            id?: string;
+            session_id?: string;
             url?: string;
             checkout_url?: string;
           };
+          const sessionId = sessionData.id || sessionData.session_id;
+          if (sessionId) {
+            await redisSetJson(
+              orderRedisKey(reference),
+              { ...pendingOrder, sessionId },
+              ORDER_TTL_SECONDS
+            );
+          }
           const sessionUrl = sessionData.url || sessionData.checkout_url;
           if (sessionUrl) {
             finalCheckoutUrl = sessionUrl;

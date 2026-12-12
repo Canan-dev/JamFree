@@ -6,6 +6,7 @@ import {
   redisGet,
   redisGetJson,
   redisIncrWithTtl,
+  redisSet,
   redisSetJson,
 } from '@/lib/redis';
 
@@ -61,6 +62,7 @@ export interface ProUserRecord {
 export interface PendingOrderRecord {
   reference: string;
   orderId?: string;
+  sessionId?: string;
   phone: string;
   name?: string;
   email?: string;
@@ -240,6 +242,61 @@ export async function getUserRecord(
 
 export async function saveUserRecord(user: ProUserRecord): Promise<void> {
   await redisSetJson(userRedisKey(user.phone), user);
+}
+
+const RECOVERY_ONCE_TTL_SECONDS = 60 * 60;
+
+export async function activateProFromOrder(
+  order: PendingOrderRecord
+): Promise<{ recoveryCode: string; proExpiresAt: string }> {
+  const planConfig = PRO_PLANS[order.plan];
+  const nowMs = Date.now();
+  const existingUser = await getUserRecord(order.phone);
+  const baseMs =
+    existingUser?.proExpiresAt &&
+    new Date(existingUser.proExpiresAt).getTime() > nowMs
+      ? new Date(existingUser.proExpiresAt).getTime()
+      : nowMs;
+
+  const proExpiresAt = new Date(
+    baseMs + planConfig.durationHours * 60 * 60 * 1000
+  ).toISOString();
+
+  const recoveryCode = generateRecoveryCode();
+  const recoveryCodeHash = await hashSecret(recoveryCode);
+  const nowIso = new Date().toISOString();
+
+  const updatedUser: ProUserRecord = existingUser
+    ? {
+        ...existingUser,
+        recoveryCodeHash,
+        proExpiresAt,
+        planType: order.plan,
+        updatedAt: nowIso,
+      }
+    : {
+        phone: order.phone,
+        pinHash: order.pinHash,
+        recoveryCodeHash,
+        proExpiresAt,
+        planType: order.plan,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+  await saveUserRecord(updatedUser);
+  await redisSet(
+    recoveryOnceRedisKey(order.phone),
+    recoveryCode,
+    RECOVERY_ONCE_TTL_SECONDS
+  );
+  await redisSetJson(
+    orderRedisKey(order.reference),
+    { ...order, status: 'paid' },
+    24 * 60 * 60
+  );
+
+  return { recoveryCode, proExpiresAt };
 }
 
 export function isUserProActive(user: ProUserRecord | null): boolean {

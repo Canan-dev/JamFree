@@ -673,9 +673,10 @@ export function ProUpgradeModal({
               </div>
             </div>
 
-            <p className="text-center text-[11px] font-medium text-emerald-200/90">
-              You&apos;ll receive an instant MTN MoMo or Airtel Money PIN prompt
-              on your phone.
+            <p className="text-center text-[11px] leading-snug text-amber-200/90">
+              Keep your phone unlocked and ensure at least UGX 2,500+ (to cover
+              small network fees) so you can approve the MTN/Airtel PIN prompt
+              immediately.
             </p>
 
             <button

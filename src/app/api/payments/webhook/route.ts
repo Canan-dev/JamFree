@@ -1,20 +1,13 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  generateRecoveryCode,
-  getUserRecord,
-  hashSecret,
+  activateProFromOrder,
   orderRedisKey,
   PendingOrderRecord,
-  PRO_PLANS,
-  ProUserRecord,
-  recoveryOnceRedisKey,
-  saveUserRecord,
 } from '@/lib/pro-auth';
-import { redisGetJson, redisSet, redisSetJson, redisSetNx } from '@/lib/redis';
+import { redisGetJson, redisSetNx } from '@/lib/redis';
 
 const TX_REPLAY_TTL_SECONDS = 30 * 24 * 60 * 60;
-const RECOVERY_ONCE_TTL_SECONDS = 60 * 60;
 
 function verifyNardoSignature(
   rawBody: string,
@@ -172,57 +165,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Amount mismatch' }, { status: 400 });
   }
 
-  const planConfig = PRO_PLANS[order.plan];
-  const nowMs = Date.now();
-  const existingUser = await getUserRecord(order.phone);
-  const baseMs =
-    existingUser?.proExpiresAt &&
-    new Date(existingUser.proExpiresAt).getTime() > nowMs
-      ? new Date(existingUser.proExpiresAt).getTime()
-      : nowMs;
-
-  const newExpiresAt = new Date(
-    baseMs + planConfig.durationHours * 60 * 60 * 1000
-  ).toISOString();
-
-  const recoveryCode = generateRecoveryCode();
-  const recoveryCodeHash = await hashSecret(recoveryCode);
-  const nowIso = new Date().toISOString();
-
-  const updatedUser: ProUserRecord = existingUser
-    ? {
-        ...existingUser,
-        recoveryCodeHash,
-        proExpiresAt: newExpiresAt,
-        planType: order.plan,
-        updatedAt: nowIso,
-      }
-    : {
-        phone: order.phone,
-        pinHash: order.pinHash,
-        recoveryCodeHash,
-        proExpiresAt: newExpiresAt,
-        planType: order.plan,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-
-  await saveUserRecord(updatedUser);
-  await redisSet(
-    recoveryOnceRedisKey(order.phone),
-    recoveryCode,
-    RECOVERY_ONCE_TTL_SECONDS
-  );
-  await redisSetJson(
-    orderRedisKey(reference),
-    { ...order, status: 'paid' },
-    24 * 60 * 60
-  );
+  const { recoveryCode, proExpiresAt } = await activateProFromOrder(order);
 
   return NextResponse.json({
     received: true,
     orderId: reference,
     recoveryCode,
-    proExpiresAt: newExpiresAt,
+    proExpiresAt,
   });
 }

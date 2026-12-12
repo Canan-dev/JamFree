@@ -353,56 +353,80 @@ export function JamFreeApp() {
     let pollTimer: number | null = null;
     const initTimer = window.setTimeout(() => setNowMs(Date.now()), 0);
 
+    const params =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const isPaymentReturn = params?.get('payment') === 'success';
+    const paymentRef =
+      params?.get('ref')?.trim() || params?.get('orderId')?.trim() || '';
+    if (isPaymentReturn && typeof window !== 'undefined') {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    const applyUnlockedStatus = (data: ProStatusState): boolean => {
+      if (!active) return false;
+      setProStatus(data);
+      try {
+        window.localStorage.setItem(
+          PRO_STATUS_CACHE_KEY,
+          JSON.stringify({
+            isPro: data.isPro,
+            expiresAt: data.expiresAt,
+            phone: data.phone,
+            planType: data.planType,
+          })
+        );
+      } catch {
+        // ignore
+      }
+      if (data.recoveryCode) {
+        setSavedRecoveryCode(data.recoveryCode);
+        try {
+          window.localStorage.setItem(
+            'jamfree_recovery_code_v1',
+            data.recoveryCode
+          );
+        } catch {
+          // ignore
+        }
+        setProModalInitialView('upgrade');
+        setProModalOpen(true);
+      }
+      return data.isPro;
+    };
+
     const checkStatus = async () => {
       try {
+        if (isPaymentReturn && paymentRef) {
+          const verifyRes = await fetch(
+            `/api/payments/verify?ref=${encodeURIComponent(paymentRef)}`,
+            {
+              cache: 'no-store',
+              signal: AbortSignal.timeout(4500),
+            }
+          );
+          if (verifyRes.ok && active) {
+            const vData = (await verifyRes.json()) as ProStatusState & {
+              paid?: boolean;
+            };
+            if (vData.paid || vData.isPro) {
+              return applyUnlockedStatus(vData);
+            }
+          }
+        }
+
         const res = await fetch('/api/user/status', {
           cache: 'no-store',
           signal: AbortSignal.timeout(4000),
         });
         if (!res.ok || !active) return false;
         const data = (await res.json()) as ProStatusState;
-        if (!active) return false;
-        setProStatus(data);
-        try {
-          window.localStorage.setItem(
-            PRO_STATUS_CACHE_KEY,
-            JSON.stringify({
-              isPro: data.isPro,
-              expiresAt: data.expiresAt,
-              phone: data.phone,
-              planType: data.planType,
-            })
-          );
-        } catch {
-          // ignore
-        }
-        if (data.recoveryCode) {
-          setSavedRecoveryCode(data.recoveryCode);
-          try {
-            window.localStorage.setItem(
-              'jamfree_recovery_code_v1',
-              data.recoveryCode
-            );
-          } catch {
-            // ignore
-          }
-          setProModalInitialView('upgrade');
-          setProModalOpen(true);
-        }
-        return data.isPro;
+        return applyUnlockedStatus(data);
       } catch {
         return false;
       }
     };
-
-    const params =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search)
-        : null;
-    const isPaymentReturn = params?.get('payment') === 'success';
-    if (isPaymentReturn && typeof window !== 'undefined') {
-      window.history.replaceState({}, '', window.location.pathname);
-    }
 
     void checkStatus().then((unlocked) => {
       if (!active || unlocked || !isPaymentReturn) return;
@@ -410,12 +434,12 @@ export function JamFreeApp() {
       pollTimer = window.setInterval(() => {
         attempts += 1;
         void checkStatus().then((nowUnlocked) => {
-          if ((nowUnlocked || attempts >= 8) && pollTimer !== null) {
+          if ((nowUnlocked || attempts >= 10) && pollTimer !== null) {
             window.clearInterval(pollTimer);
             pollTimer = null;
           }
         });
-      }, 2000);
+      }, 1500);
     });
 
     return () => {
