@@ -46,25 +46,26 @@ const PASS_OPTIONS: Array<{
   {
     id: 'daily',
     title: 'Daily Commuter Pass',
-    price: 'UGX 2,000',
+    price: 'UGX 1,000',
     period: '/ 24 hrs',
-    note: 'Short trips',
+    note: '24 Hours • Quick trips',
+    badge: 'Starts at UGX 1,000',
   },
   {
     id: 'weekly',
     title: 'Weekly Pass',
-    price: 'UGX 6,000',
+    price: 'UGX 4,500',
     period: '/ 7 days',
-    note: 'Full rush-hour cover',
-    badge: 'Most Popular',
+    note: '7 Days • Beats daily fees',
+    badge: 'BEST VALUE • SAVE 36%',
   },
   {
     id: 'monthly',
-    title: 'Monthly Pass',
-    price: 'UGX 18,000',
+    title: 'Monthly VIP Pass',
+    price: 'UGX 14,000',
     period: '/ 30 days',
-    note: 'Lowest daily cost',
-    badge: 'Best Value',
+    note: '30 Days • Everyday drivers & boda riders',
+    badge: 'SAVE 53%',
   },
 ];
 
@@ -409,7 +410,7 @@ export function ProUpgradeModal({
               </h2>
               <p className="text-xs text-[#9ca3af]">
                 {view === 'upgrade'
-                  ? 'Ad-free maps, live jam causes, smart detours & rush-hour alerts'
+                  ? 'Unlocks immediately on payment • Starts at UGX 1,000'
                   : 'Sign in on any phone or PC without paying again'}
               </p>
             </div>
@@ -548,19 +549,19 @@ export function ProUpgradeModal({
             <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[#151b24] p-3 text-[11px] text-[#d1d5db]">
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>Live Jam Causes</span>
+                <span>Live Bypass Detours</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>Smart Detour Bypasses</span>
+                <span>Exact Delay Minutes</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>Rush-Hour Alerts</span>
+                <span>Voice Rush-Hour Alerts</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span>100% Ad-Free Maps</span>
+                <span>Zero Ads</span>
               </div>
             </div>
 
@@ -585,7 +586,13 @@ export function ProUpgradeModal({
                           {plan.title}
                         </span>
                         {plan.badge && (
-                          <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              plan.id === 'weekly'
+                                ? 'bg-emerald-400/20 text-emerald-300'
+                                : 'bg-amber-400/20 text-amber-300'
+                            }`}
+                          >
                             {plan.badge}
                           </span>
                         )}
@@ -674,9 +681,9 @@ export function ProUpgradeModal({
             </div>
 
             <p className="text-center text-[11px] leading-snug text-amber-200/90">
-              Keep your phone unlocked and ensure at least UGX 2,500+ (to cover
-              small network fees) so you can approve the MTN/Airtel PIN prompt
-              immediately.
+              Keep your phone unlocked and ensure enough Mobile Money balance
+              (including small network fees) so you can approve the MTN/Airtel
+              PIN prompt immediately.
             </p>
 
             <button

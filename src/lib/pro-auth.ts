@@ -27,25 +27,26 @@ export const PRO_PLANS: Record<ProPlanId, ProPlanConfig> = {
   daily: {
     id: 'daily',
     name: 'Daily Commuter Pass',
-    amountUgx: 2000,
+    amountUgx: 1000,
     durationHours: 24,
+    badge: 'Starts at UGX 1,000',
     subtitle: '24 hrs • Short trips',
   },
   weekly: {
     id: 'weekly',
     name: 'Weekly Pass',
-    amountUgx: 6000,
+    amountUgx: 4500,
     durationHours: 24 * 7,
-    badge: 'Most Popular',
+    badge: 'BEST VALUE • SAVE 36%',
     subtitle: '7 days • Full rush-hour cover',
   },
   monthly: {
     id: 'monthly',
-    name: 'Monthly Pass',
-    amountUgx: 18000,
+    name: 'Monthly VIP Pass',
+    amountUgx: 14000,
     durationHours: 24 * 30,
-    badge: 'Best Value',
-    subtitle: '30 days • Lowest daily cost',
+    badge: 'SAVE 53%',
+    subtitle: '30 days • Everyday drivers & boda riders',
   },
 };
 

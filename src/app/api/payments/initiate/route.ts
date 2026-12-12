@@ -21,6 +21,12 @@ import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
 
 const ORDER_TTL_SECONDS = 2 * 60 * 60;
 
+const PLAN_PRICE_MAP: Record<ProPlanId, number> = {
+  daily: 1000,
+  weekly: 4500,
+  monthly: 14000,
+};
+
 export async function POST(req: NextRequest) {
   const apiKey = process.env.NARDOPAY_API_KEY?.trim();
   if (!apiKey) {
@@ -102,7 +108,7 @@ export async function POST(req: NextRequest) {
 
   const plan = rawPlan as ProPlanId;
   const planConfig = PRO_PLANS[plan];
-  const amount = planConfig.amountUgx;
+  const amount = PLAN_PRICE_MAP[plan];
   const ip = getClientIp(req);
 
   const existingUser = await getUserRecord(e164Phone);

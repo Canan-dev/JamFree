@@ -4,10 +4,17 @@ import {
   activateProFromOrder,
   orderRedisKey,
   PendingOrderRecord,
+  ProPlanId,
 } from '@/lib/pro-auth';
 import { redisGetJson, redisSetNx } from '@/lib/redis';
 
 const TX_REPLAY_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+const PLAN_PRICE_MAP: Record<ProPlanId, number> = {
+  daily: 1000,
+  weekly: 4500,
+  monthly: 14000,
+};
 
 function verifyNardoSignature(
   rawBody: string,
@@ -149,7 +156,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Currency mismatch' }, { status: 400 });
   }
 
-  const expectedAmount = order.amount ?? order.amountUgx ?? 0;
+  const planExpectedAmount = PLAN_PRICE_MAP[order.plan] ?? 0;
+  const expectedAmount = Math.max(
+    planExpectedAmount,
+    order.amount ?? order.amountUgx ?? 0
+  );
   const paidAmountRaw = dataObj.amount ?? payload.amount;
   const paidAmount =
     typeof paidAmountRaw === 'number'
