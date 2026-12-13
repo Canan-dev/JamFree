@@ -708,7 +708,7 @@ export function JamFreeApp() {
 
       try {
         const res = await fetchWithTimeout(
-          `/api/route?fromLat=${originLat}&fromLng=${originLng}&toLat=${destLat}&toLng=${destLng}`,
+          `/api/route?startLng=${originLng}&startLat=${originLat}&endLng=${destLng}&endLat=${destLat}`,
           9000
         );
         if (res.ok && active) {
@@ -1679,10 +1679,7 @@ export function JamFreeApp() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/35 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
-              JamFree{' '}
-              {installedVersion.length > 14
-                ? `(${installedVersion.slice(0, 7)})`
-                : `v${installedVersion}`}
+              JamFree v{installedVersion}
             </span>
             <button
               type="button"
@@ -1931,7 +1928,7 @@ export function JamFreeApp() {
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-white">
                 <span className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
-                  <span>Updating JamFree…</span>
+                  <span>Updating JamFree to v{latestVersion}...</span>
                 </span>
                 <span className="font-mono text-[#38bdf8]">{updateProgress}%</span>
               </div>
@@ -1965,12 +1962,10 @@ export function JamFreeApp() {
                 <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-white">
-                    New Update Ready
+                    Update to v{latestVersion}
                   </p>
                   <p className="truncate text-[10px] text-[#7dd3fc]">
-                    {latestVersion.length > 14
-                      ? `Build ${latestVersion.slice(0, 7)}`
-                      : `JamFree v${latestVersion}`}
+                    JamFree v{latestVersion} ready
                   </p>
                 </div>
               </div>
@@ -2045,9 +2040,7 @@ export function JamFreeApp() {
                       routeAnalysis?.origin ??
                       location.coords ?? { lat: 0.3476, lng: 32.5825 }
                     }
-                    routeCoordinates={
-                      proStatus.isPro ? liveRouteCoordinates : null
-                    }
+                    routeCoordinates={liveRouteCoordinates}
                     alternativeRoutes={
                       proStatus.isPro ? alternativeRouteCoordinates : null
                     }
@@ -2117,9 +2110,7 @@ export function JamFreeApp() {
                       routeAnalysis?.origin ??
                       location.coords ?? { lat: 0.3476, lng: 32.5825 }
                     }
-                    routeCoordinates={
-                      proStatus.isPro ? liveRouteCoordinates : null
-                    }
+                    routeCoordinates={liveRouteCoordinates}
                     alternativeRoutes={
                       proStatus.isPro ? alternativeRouteCoordinates : null
                     }

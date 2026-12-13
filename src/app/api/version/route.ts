@@ -4,14 +4,12 @@ import { APP_VERSION } from '@/lib/version';
 export async function GET() {
   await connection();
 
-  const version =
-    process.env.VERCEL_GIT_COMMIT_SHA ||
-    process.env.NEXT_PUBLIC_BUILD_ID ||
-    APP_VERSION;
+  const BUILD_SHA = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || '';
 
   return NextResponse.json(
     {
-      version,
+      version: APP_VERSION,
+      buildId: BUILD_SHA || APP_VERSION,
       timestamp: Date.now(),
     },
     {

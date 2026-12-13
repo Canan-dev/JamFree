@@ -10,15 +10,20 @@ import {
 
 const POLL_INTERVAL_MS = 45_000; // 45 seconds
 const LEGACY_APP_VERSION_KEY = 'jamfree_app_version';
+const INSTALLED_BUILD_STORAGE_KEY = 'jamfree_installed_build_id';
+
+function isSemanticVersion(val: string | null | undefined): val is string {
+  return Boolean(val && /^\d+\.\d+\.\d+$/.test(val.trim()));
+}
 
 function readSavedVersion(): string | null {
   try {
     const current = window.localStorage.getItem(INSTALLED_VERSION_STORAGE_KEY);
-    if (current) return current;
+    if (isSemanticVersion(current)) return current.trim();
     const legacy = window.localStorage.getItem(LEGACY_APP_VERSION_KEY);
-    if (legacy) {
-      window.localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, legacy);
-      return legacy;
+    if (isSemanticVersion(legacy)) {
+      window.localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, legacy.trim());
+      return legacy.trim();
     }
     return null;
   } catch {
@@ -26,10 +31,23 @@ function readSavedVersion(): string | null {
   }
 }
 
-function writeSavedVersion(version: string): void {
+function readSavedBuildId(): string | null {
   try {
-    window.localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, version);
-    window.localStorage.setItem(LEGACY_APP_VERSION_KEY, version);
+    const saved = window.localStorage.getItem(INSTALLED_BUILD_STORAGE_KEY);
+    return saved?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedVersion(version: string, buildId?: string): void {
+  try {
+    const cleanVersion = isSemanticVersion(version) ? version.trim() : APP_VERSION;
+    window.localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, cleanVersion);
+    window.localStorage.setItem(LEGACY_APP_VERSION_KEY, cleanVersion);
+    if (buildId) {
+      window.localStorage.setItem(INSTALLED_BUILD_STORAGE_KEY, buildId.trim());
+    }
   } catch {
     // Ignore storage errors in private mode
   }
@@ -50,12 +68,13 @@ export function usePwaUpdate() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateCheckMessage, setUpdateCheckMessage] = useState<string | null>(null);
   const [installedVersion, setInstalledVersion] = useState<string>(() => {
-    if (typeof window === 'undefined') return CLIENT_BUILD_ID;
-    return readSavedVersion() ?? CLIENT_BUILD_ID;
+    if (typeof window === 'undefined') return APP_VERSION;
+    return readSavedVersion() ?? APP_VERSION;
   });
-  const [latestVersion, setLatestVersion] = useState<string>(CLIENT_BUILD_ID);
+  const [latestVersion, setLatestVersion] = useState<string>(APP_VERSION);
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
-  const latestVersionRef = useRef<string>(CLIENT_BUILD_ID);
+  const latestVersionRef = useRef<string>(APP_VERSION);
+  const latestBuildIdRef = useRef<string>(CLIENT_BUILD_ID);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -66,13 +85,15 @@ export function usePwaUpdate() {
     const hadControllerOnMount =
       'serviceWorker' in navigator && Boolean(navigator.serviceWorker.controller);
     const savedOnMount = readSavedVersion();
-    const effectiveInstalled = savedOnMount ?? CLIENT_BUILD_ID;
+    const effectiveInstalled = savedOnMount ?? APP_VERSION;
 
     const isExistingInstall = hadControllerOnMount || Boolean(savedOnMount);
 
     const markUpdateAvailable = (targetVersion?: string) => {
       if (cancelled || !isExistingInstall) return;
-      const nextVer = targetVersion ?? latestVersionRef.current;
+      const nextVer = isSemanticVersion(targetVersion)
+        ? targetVersion.trim()
+        : latestVersionRef.current;
       if (nextVer) {
         latestVersionRef.current = nextVer;
         setLatestVersion(nextVer);
@@ -164,22 +185,30 @@ export function usePwaUpdate() {
           signal: AbortSignal.timeout(4000),
         });
         if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { version?: string };
+        const data = (await res.json()) as { version?: string; buildId?: string };
         if (!data.version || cancelled) return;
 
-        latestVersionRef.current = data.version;
-        setLatestVersion(data.version);
+        const serverVersion = isSemanticVersion(data.version)
+          ? data.version.trim()
+          : APP_VERSION;
+        const serverBuildId = (data.buildId || serverVersion).trim();
 
-        const saved = readSavedVersion();
-        if (!saved) {
-          // Brand-new first install: silently record server version, never prompt
-          writeSavedVersion(data.version);
-          setInstalledVersion(data.version);
+        latestVersionRef.current = serverVersion;
+        latestBuildIdRef.current = serverBuildId;
+        setLatestVersion(serverVersion);
+
+        const savedVersion = readSavedVersion();
+        const savedBuildId = readSavedBuildId();
+        if (!savedVersion && !savedBuildId) {
+          // Brand-new first install: silently record server version & buildId, never prompt
+          writeSavedVersion(serverVersion, serverBuildId);
+          setInstalledVersion(serverVersion);
         } else if (
-          data.version !== saved ||
-          data.version !== CLIENT_BUILD_ID
+          serverVersion !== savedVersion ||
+          serverBuildId !== (savedBuildId ?? CLIENT_BUILD_ID) ||
+          serverBuildId !== CLIENT_BUILD_ID
         ) {
-          markUpdateAvailable(data.version);
+          markUpdateAvailable(serverVersion);
         } else if (!registrationRef.current?.waiting) {
           setUpdateAvailable(false);
         }
@@ -280,14 +309,20 @@ export function usePwaUpdate() {
         signal: AbortSignal.timeout(4500),
       });
       if (res.ok) {
-        const data = (await res.json()) as { version?: string };
-        const serverVersion = data.version?.trim();
+        const data = (await res.json()) as { version?: string; buildId?: string };
+        const serverVersion = isSemanticVersion(data.version)
+          ? data.version.trim()
+          : APP_VERSION;
+        const serverBuildId = (data.buildId || serverVersion).trim();
+        const savedBuildId = readSavedBuildId();
         if (
-          serverVersion &&
-          (serverVersion !== installedVersion || serverVersion !== CLIENT_BUILD_ID)
+          serverVersion !== installedVersion ||
+          serverBuildId !== (savedBuildId ?? CLIENT_BUILD_ID) ||
+          serverBuildId !== CLIENT_BUILD_ID
         ) {
           foundUpdate = true;
           latestVersionRef.current = serverVersion;
+          latestBuildIdRef.current = serverBuildId;
           setLatestVersion(serverVersion);
           setUpdateAvailable(true);
         }
@@ -307,7 +342,8 @@ export function usePwaUpdate() {
     setUpdating(true);
     setUpdateProgress(10);
 
-    let targetVersion = latestVersionRef.current || CLIENT_BUILD_ID;
+    let targetVersion = latestVersionRef.current || APP_VERSION;
+    let targetBuildId = latestBuildIdRef.current || CLIENT_BUILD_ID;
 
     try {
       const reg =
@@ -358,9 +394,15 @@ export function usePwaUpdate() {
 
       if (versionRes.status === 'fulfilled' && versionRes.value.ok) {
         try {
-          const vData = (await versionRes.value.json()) as { version?: string };
-          if (vData.version) {
-            targetVersion = vData.version;
+          const vData = (await versionRes.value.json()) as {
+            version?: string;
+            buildId?: string;
+          };
+          if (isSemanticVersion(vData.version)) {
+            targetVersion = vData.version.trim();
+          }
+          if (vData.buildId) {
+            targetBuildId = vData.buildId.trim();
           }
         } catch {
           // ignore JSON parse error
@@ -370,7 +412,7 @@ export function usePwaUpdate() {
       setUpdateProgress(90);
       await sleep(150);
 
-      writeSavedVersion(targetVersion);
+      writeSavedVersion(targetVersion, targetBuildId);
       setInstalledVersion(targetVersion);
       setUpdateProgress(100);
 
@@ -384,7 +426,7 @@ export function usePwaUpdate() {
         router.refresh();
       }
     } catch {
-      writeSavedVersion(targetVersion);
+      writeSavedVersion(targetVersion, targetBuildId);
       setInstalledVersion(targetVersion);
       setUpdateProgress(100);
       await sleep(260);

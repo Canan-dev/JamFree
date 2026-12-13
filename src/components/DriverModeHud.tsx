@@ -146,24 +146,34 @@ export function DriverModeHud({
               )}
             </div>
 
-            {/* Pro: Specific Incident Cause OR Active Destination Live ETA Countdown */}
+            {/* Pro: Active Destination Live ETA Countdown + Specific Incident Cause */}
             {isPro && routeAnalysis && !routeAnalysis.arrived ? (
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#d1d5db]">
-                <span className="inline-flex items-center gap-1 font-bold text-[#4ade80]">
-                  <Clock className="h-3 w-3" />
-                  {formatEtaDuration(routeAnalysis.etaMinutes)}
-                </span>
-                <span className="text-[#6b7280]">•</span>
-                <span className="font-medium text-white">
-                  {formatRemainingDistance(routeAnalysis.roadDistanceKm)}
-                </span>
-                <span className="text-[#6b7280]">•</span>
-                <span className="text-[#9ca3af]">
-                  {routeAnalysis.arrivalTimeLabel}
-                </span>
-                <span className="hidden truncate text-[#9ca3af] sm:inline">
-                  → {routeAnalysis.destination.name}
-                </span>
+              <div className="mt-0.5 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#d1d5db]">
+                  <span className="inline-flex items-center gap-1 font-bold text-[#4ade80]">
+                    <Clock className="h-3 w-3" />
+                    {formatEtaDuration(routeAnalysis.etaMinutes)}
+                  </span>
+                  <span className="text-[#6b7280]">•</span>
+                  <span className="font-medium text-white">
+                    {formatRemainingDistance(routeAnalysis.roadDistanceKm)}
+                  </span>
+                  <span className="text-[#6b7280]">•</span>
+                  <span className="text-[#9ca3af]">
+                    {routeAnalysis.arrivalTimeLabel}
+                  </span>
+                  <span className="hidden truncate text-[#9ca3af] sm:inline">
+                    → {routeAnalysis.destination.name}
+                  </span>
+                </div>
+                {activeCause && (
+                  <div className="flex items-center gap-1.5 text-[10px] text-amber-200">
+                    <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+                    <span className="truncate">
+                      Cause: <strong className="text-white">{activeCause}</strong>
+                    </span>
+                  </div>
+                )}
               </div>
             ) : isPro && activeCause ? (
               <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-amber-200">

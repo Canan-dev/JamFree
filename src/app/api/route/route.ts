@@ -27,22 +27,67 @@ interface CachedRoute extends RouteGeometryItem {
 const routeCache = new Map<string, CachedRoute>();
 const CACHE_TTL_MS = 120_000;
 
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function buildInterpolatedPath(
+  startLng: number,
+  startLat: number,
+  endLng: number,
+  endLat: number,
+  steps = 24
+): [number, number][] {
+  const coords: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    coords.push([
+      startLng + (endLng - startLng) * t,
+      startLat + (endLat - startLat) * t,
+    ]);
+  }
+  return coords;
+}
+
 export async function GET(req: NextRequest) {
-  const fromLat = Number.parseFloat(req.nextUrl.searchParams.get('fromLat') ?? '');
-  const fromLng = Number.parseFloat(req.nextUrl.searchParams.get('fromLng') ?? '');
-  const toLat = Number.parseFloat(req.nextUrl.searchParams.get('toLat') ?? '');
-  const toLng = Number.parseFloat(req.nextUrl.searchParams.get('toLng') ?? '');
+  const startLat = Number.parseFloat(
+    req.nextUrl.searchParams.get('startLat') ??
+      req.nextUrl.searchParams.get('fromLat') ??
+      ''
+  );
+  const startLng = Number.parseFloat(
+    req.nextUrl.searchParams.get('startLng') ??
+      req.nextUrl.searchParams.get('fromLng') ??
+      ''
+  );
+  const endLat = Number.parseFloat(
+    req.nextUrl.searchParams.get('endLat') ??
+      req.nextUrl.searchParams.get('toLat') ??
+      ''
+  );
+  const endLng = Number.parseFloat(
+    req.nextUrl.searchParams.get('endLng') ??
+      req.nextUrl.searchParams.get('toLng') ??
+      ''
+  );
 
   if (
-    !isValidLatitude(fromLat) ||
-    !isValidLongitude(fromLng) ||
-    !isValidLatitude(toLat) ||
-    !isValidLongitude(toLng)
+    !isValidLatitude(startLat) ||
+    !isValidLongitude(startLng) ||
+    !isValidLatitude(endLat) ||
+    !isValidLongitude(endLng)
   ) {
     return NextResponse.json({ error: 'Invalid coordinates' }, { status: 400 });
   }
 
-  const cacheKey = `${fromLat.toFixed(4)},${fromLng.toFixed(4)}->${toLat.toFixed(4)},${toLng.toFixed(4)}`;
+  const cacheKey = `${startLat.toFixed(4)},${startLng.toFixed(4)}->${endLat.toFixed(4)},${endLng.toFixed(4)}`;
   const cached = routeCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return NextResponse.json({
@@ -57,7 +102,7 @@ export async function GET(req: NextRequest) {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
-    const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson&alternatives=true`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&geometries=geojson&alternatives=true`;
 
     const res = await fetch(url, {
       signal: controller.signal,
@@ -111,12 +156,21 @@ export async function GET(req: NextRequest) {
     // Gracefully handle OSRM network/timeout errors
   }
 
+  const fallbackCoords = buildInterpolatedPath(startLng, startLat, endLng, endLat);
+  const fallbackDistanceKm = Math.max(
+    0.05,
+    haversineKm(startLat, startLng, endLat, endLng) * 1.25
+  );
+  const fallbackDurationMinutes = Math.max(
+    1,
+    Math.round((fallbackDistanceKm / 26) * 60)
+  );
+
   return NextResponse.json({
-    coordinates: [] as [number, number][],
+    coordinates: fallbackCoords,
     alternatives: [] as RouteGeometryItem[],
-    distanceKm: null,
-    durationMinutes: null,
-    source: 'unavailable',
-    error: 'Road routing unavailable offline or while OSRM is unreachable.',
+    distanceKm: fallbackDistanceKm,
+    durationMinutes: fallbackDurationMinutes,
+    source: 'interpolated-fallback',
   });
 }

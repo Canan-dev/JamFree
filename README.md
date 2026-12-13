@@ -34,3 +34,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Release Versioning
+
+Before pushing a new feature or bug-fix release, increment the patch version (`1.0.1` -> `1.0.2` -> `1.0.3`, etc.) in both `package.json` (`"version"`) and `src/lib/version.ts` (`APP_VERSION`) so users see a clean semantic version label across Settings and the PWA update prompt.
