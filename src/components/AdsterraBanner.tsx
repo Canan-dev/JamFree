@@ -40,8 +40,8 @@ function buildAdSrcDoc(variant: AdsterraVariant): string {
       html, body {
         margin: 0;
         padding: 0;
-        width: 100%;
-        height: 100%;
+        width: ${width}px;
+        height: ${height}px;
         overflow: hidden;
         background: transparent;
         display: flex;
@@ -76,8 +76,10 @@ export function AdsterraBanner({
   const config = AD_CONFIG[variant];
   const srcDoc = useMemo(() => buildAdSrcDoc(variant), [variant]);
   const [ready, setReady] = useState(staggerMs <= 0);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    setLoaded(false);
     if (isPro || driverMode || staggerMs <= 0) {
       setReady(true);
       return;
@@ -87,7 +89,7 @@ export function AdsterraBanner({
       setReady(true);
     }, staggerMs);
     return () => window.clearTimeout(timer);
-  }, [isPro, driverMode, staggerMs]);
+  }, [isPro, driverMode, staggerMs, variant]);
 
   if (isPro || driverMode) {
     return null;
@@ -97,8 +99,8 @@ export function AdsterraBanner({
 
   return (
     <div
-      className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center rounded-2xl border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
-        isCompact ? 'gap-1 px-2.5 py-1.5' : 'gap-2 px-2 py-2.5'
+      className={`ios-liquid-glass mx-auto flex max-w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
+        isCompact ? 'w-fit gap-1 px-2.5 py-1.5' : 'w-[316px] gap-2 p-2'
       } ${className}`}
     >
       <div className="flex items-center justify-center gap-1 text-[10px] font-medium tracking-wide text-[#9ca3af]">
@@ -119,10 +121,14 @@ export function AdsterraBanner({
 
       <div
         style={{ width: config.width, height: config.height }}
-        className={`mx-auto overflow-hidden rounded-xl bg-[#090b0e]/40 ${
-          isCompact ? 'max-w-full' : 'h-[250px] w-[300px]'
-        }`}
+        className="relative mx-auto max-w-full overflow-hidden rounded-xl bg-[#090b0e]/40"
       >
+        {!loaded && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 animate-pulse rounded-xl bg-gradient-to-br from-white/[0.07] via-white/[0.02] to-white/[0.06]"
+          />
+        )}
         {ready && (
           <iframe
             title={`Sponsored advertisement (${config.width}x${config.height})`}
@@ -130,7 +136,10 @@ export function AdsterraBanner({
             width={config.width}
             height={config.height}
             scrolling="no"
-            className="block h-full w-full border-0"
+            onLoad={() => setLoaded(true)}
+            className={`block max-w-full overflow-hidden rounded-xl border-0 transition-opacity duration-200 ${
+              isCompact ? 'h-[50px] w-[320px]' : 'h-[250px] w-[300px]'
+            } ${loaded ? 'opacity-100' : 'opacity-0'}`}
           />
         )}
       </div>

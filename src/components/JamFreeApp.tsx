@@ -2084,7 +2084,7 @@ export function JamFreeApp() {
           {!proStatus.isPro && !driverAudio.enabled && (
             <aside
               aria-label="Sponsored advertisements"
-              className="jamfree-scroll hidden w-[324px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 pb-24 backdrop-blur-xl md:flex"
+              className="jamfree-scroll hidden w-[340px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 pb-24 backdrop-blur-xl md:flex"
             >
               <AdsterraBanner
                 key={`${activeTab}-slot-1`}
