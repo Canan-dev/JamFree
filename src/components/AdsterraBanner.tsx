@@ -35,7 +35,7 @@ export function AdsterraBanner({
 
   return (
     <div
-      className={`ios-liquid-glass flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
+      className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
     >
       {onOpenProModal ? (
         <button

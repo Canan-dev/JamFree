@@ -2188,6 +2188,11 @@ export function JamFreeApp() {
                     </button>
                   </div>
                   {renderAlertsList(4)}
+                  <AdsterraBanner
+                    isPro={proStatus.isPro}
+                    driverMode={driverAudio.enabled}
+                    onOpenProModal={() => openProModal('upgrade')}
+                  />
                 </div>
               </div>
             </div>
@@ -2266,6 +2271,14 @@ export function JamFreeApp() {
 
       {/* Mobile Bottom Dock (< 1024px): Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
       <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+        {activeTab === 'map' && (
+          <AdsterraBanner
+            isPro={proStatus.isPro}
+            driverMode={driverAudio.enabled}
+            onOpenProModal={() => openProModal('upgrade')}
+            className="py-1.5"
+          />
+        )}
         <AdBanner
           isPro={proStatus.isPro}
           onOpenProModal={() => openProModal('upgrade')}
