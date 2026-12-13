@@ -27,6 +27,7 @@ import {
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdBanner } from '@/components/AdBanner';
+import { AdsterraBanner } from '@/components/AdsterraBanner';
 import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { DriverModeHud } from '@/components/DriverModeHud';
@@ -2197,6 +2198,11 @@ export function JamFreeApp() {
           <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
             <div className="mx-auto max-w-3xl space-y-3">
               {renderLocationTrafficCard(false)}
+              <AdsterraBanner
+                isPro={proStatus.isPro}
+                driverMode={driverAudio.enabled}
+                onOpenProModal={() => openProModal('upgrade')}
+              />
               {renderFilterAndList(false)}
             </div>
           </div>
@@ -2220,6 +2226,12 @@ export function JamFreeApp() {
                 onFocusCorridor={handleFocusCorridor}
               />
 
+              <AdsterraBanner
+                isPro={proStatus.isPro}
+                driverMode={driverAudio.enabled}
+                onOpenProModal={() => openProModal('upgrade')}
+              />
+
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-white">
                   Active Traffic Alerts ({alertCorridors.length})
@@ -2232,7 +2244,15 @@ export function JamFreeApp() {
 
         {activeTab === 'settings' && (
           <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
-            {renderSettingsPanel()}
+            <div className="space-y-4">
+              {renderSettingsPanel()}
+              <AdsterraBanner
+                isPro={proStatus.isPro}
+                driverMode={driverAudio.enabled}
+                onOpenProModal={() => openProModal('upgrade')}
+                className="mx-auto max-w-2xl"
+              />
+            </div>
           </div>
         )}
       </main>
