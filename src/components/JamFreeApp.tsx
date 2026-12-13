@@ -2080,7 +2080,7 @@ export function JamFreeApp() {
           {!proStatus.isPro && !driverAudio.enabled && (
             <aside
               aria-label="Sponsored advertisements"
-              className="jamfree-scroll hidden w-[324px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 backdrop-blur-xl md:flex"
+              className="jamfree-scroll hidden w-[324px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 pb-24 backdrop-blur-xl md:flex"
             >
               <AdsterraBanner
                 isPro={proStatus.isPro}
@@ -2140,7 +2140,7 @@ export function JamFreeApp() {
                 )}
               </div>
 
-              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-40">
                 <DestinationPlanner
                   destination={destination}
                   analysis={routeAnalysis}
@@ -2269,7 +2269,7 @@ export function JamFreeApp() {
         )}
 
         {activeTab === 'roads' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-40">
             <div className="mx-auto max-w-3xl space-y-3">
               {renderLocationTrafficCard(false)}
               {renderFilterAndList(false, true)}
@@ -2278,7 +2278,7 @@ export function JamFreeApp() {
         )}
 
         {activeTab === 'alerts' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-40">
             <div className="mx-auto max-w-2xl space-y-4">
               {/* Saved Rush-Hour Routes (Pro) */}
               <SavedRushHourRoutesCard
@@ -2306,25 +2306,13 @@ export function JamFreeApp() {
         )}
 
         {activeTab === 'settings' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-40">
             {renderSettingsPanel()}
           </div>
         )}
           </div>
         </div>
       </main>
-
-      {/* Desktop Bottom 320x50 Footer Banner (Free users & non-driver mode only) */}
-      {!proStatus.isPro && !driverAudio.enabled && (
-        <div className="hidden shrink-0 justify-center px-3 pb-1.5 pt-1 lg:flex">
-          <AdsterraBanner
-            isPro={proStatus.isPro}
-            driverMode={driverAudio.enabled}
-            variant="compact"
-            onOpenProModal={() => openProModal('upgrade')}
-          />
-        </div>
-      )}
 
       {/* Desktop Bottom Ad Banner (Free users only; hidden when isPro === true) */}
       <AdBanner
@@ -2333,14 +2321,16 @@ export function JamFreeApp() {
         className="mx-3 mb-2 hidden lg:flex"
       />
 
-      {/* Mobile Bottom Dock (< 1024px): Footer Ad + Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
+      {/* Mobile Bottom Dock (< 1024px): Footer Ad (< md only) + Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
       <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
-        <AdsterraBanner
-          isPro={proStatus.isPro}
-          driverMode={driverAudio.enabled}
-          variant="compact"
-          onOpenProModal={() => openProModal('upgrade')}
-        />
+        <div className="md:hidden">
+          <AdsterraBanner
+            isPro={proStatus.isPro}
+            driverMode={driverAudio.enabled}
+            variant="compact"
+            onOpenProModal={() => openProModal('upgrade')}
+          />
+        </div>
         <AdBanner
           isPro={proStatus.isPro}
           onOpenProModal={() => openProModal('upgrade')}
