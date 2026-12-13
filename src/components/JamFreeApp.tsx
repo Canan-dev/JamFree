@@ -1255,6 +1255,7 @@ export function JamFreeApp() {
           {showAdBetween && (
             <div className="md:hidden">
               <AdsterraBanner
+                key={`${activeTab}-mobile-alerts-empty`}
                 isPro={proStatus.isPro}
                 driverMode={driverAudio.enabled}
                 variant="large"
@@ -1322,6 +1323,7 @@ export function JamFreeApp() {
               {showAdBetween && idx === adInsertIndex && (
                 <div className="py-1 md:hidden">
                   <AdsterraBanner
+                    key={`${activeTab}-mobile-alerts`}
                     isPro={proStatus.isPro}
                     driverMode={driverAudio.enabled}
                     variant="large"
@@ -1696,6 +1698,7 @@ export function JamFreeApp() {
       {/* Sponsored Ad (Free users only, mobile < md; desktop uses Left Ad Sidebar) */}
       <div className="md:hidden">
         <AdsterraBanner
+          key={`${activeTab}-mobile-settings`}
           isPro={proStatus.isPro}
           driverMode={driverAudio.enabled}
           variant="large"
@@ -1830,6 +1833,7 @@ export function JamFreeApp() {
                 {showAdHere && (
                   <div className="py-1.5 md:hidden">
                     <AdsterraBanner
+                      key={`${activeTab}-mobile-roads`}
                       isPro={proStatus.isPro}
                       driverMode={driverAudio.enabled}
                       variant="large"
@@ -2083,15 +2087,18 @@ export function JamFreeApp() {
               className="jamfree-scroll hidden w-[324px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 pb-24 backdrop-blur-xl md:flex"
             >
               <AdsterraBanner
+                key={`${activeTab}-slot-1`}
                 isPro={proStatus.isPro}
                 driverMode={driverAudio.enabled}
                 variant="large"
                 onOpenProModal={() => openProModal('upgrade')}
               />
               <AdsterraBanner
+                key={`${activeTab}-slot-2`}
                 isPro={proStatus.isPro}
                 driverMode={driverAudio.enabled}
                 variant="large"
+                staggerMs={150}
                 onOpenProModal={() => openProModal('upgrade')}
               />
             </aside>
@@ -2325,9 +2332,11 @@ export function JamFreeApp() {
       <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
         <div className="md:hidden">
           <AdsterraBanner
+            key={`${activeTab}-mobile-footer`}
             isPro={proStatus.isPro}
             driverMode={driverAudio.enabled}
             variant="compact"
+            staggerMs={150}
             onOpenProModal={() => openProModal('upgrade')}
           />
         </div>

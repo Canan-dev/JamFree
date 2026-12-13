@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 export type AdsterraVariant = 'large' | 'compact';
 
@@ -8,6 +8,7 @@ interface AdsterraBannerProps {
   isPro: boolean;
   driverMode?: boolean;
   variant?: AdsterraVariant;
+  staggerMs?: number;
   onOpenProModal?: () => void;
   className?: string;
 }
@@ -68,11 +69,25 @@ export function AdsterraBanner({
   isPro,
   driverMode = false,
   variant = 'large',
+  staggerMs = 0,
   onOpenProModal,
   className = '',
 }: AdsterraBannerProps) {
   const config = AD_CONFIG[variant];
   const srcDoc = useMemo(() => buildAdSrcDoc(variant), [variant]);
+  const [ready, setReady] = useState(staggerMs <= 0);
+
+  useEffect(() => {
+    if (isPro || driverMode || staggerMs <= 0) {
+      setReady(true);
+      return;
+    }
+    setReady(false);
+    const timer = window.setTimeout(() => {
+      setReady(true);
+    }, staggerMs);
+    return () => window.clearTimeout(timer);
+  }, [isPro, driverMode, staggerMs]);
 
   if (isPro || driverMode) {
     return null;
@@ -106,14 +121,16 @@ export function AdsterraBanner({
         style={{ width: config.width, height: config.height }}
         className="mx-auto max-w-full overflow-hidden rounded-xl bg-[#090b0e]/40"
       >
-        <iframe
-          title={`Sponsored advertisement (${config.width}x${config.height})`}
-          srcDoc={srcDoc}
-          width={config.width}
-          height={config.height}
-          scrolling="no"
-          className="block h-full w-full border-0"
-        />
+        {ready && (
+          <iframe
+            title={`Sponsored advertisement (${config.width}x${config.height})`}
+            srcDoc={srcDoc}
+            width={config.width}
+            height={config.height}
+            scrolling="no"
+            className="block h-full w-full border-0"
+          />
+        )}
       </div>
     </div>
   );
