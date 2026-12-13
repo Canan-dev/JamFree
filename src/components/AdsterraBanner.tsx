@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 interface AdsterraBannerProps {
   isPro: boolean;
   driverMode?: boolean;
@@ -7,21 +9,23 @@ interface AdsterraBannerProps {
   className?: string;
 }
 
-const ADSTERRA_SRC_DOC = `<!DOCTYPE html>
-<html>
-  <body style="margin:0;padding:0;overflow:hidden;background:transparent;display:flex;justify-content:center;align-items:center;">
-    <script>
-      atOptions = {
-        'key' : '2cfcb7ed39d297b14e4f14b95d5d24ec',
-        'format' : 'iframe',
-        'height' : 50,
-        'width' : 320,
-        'params' : {}
-      };
-    </script>
-    <script data-cfasync="false" src="https://bicea.org/22/2cfcb7ed39d297b14e4f14b95d5d24ec"></script>
-  </body>
-</html>`;
+declare global {
+  interface Window {
+    atOptions?: {
+      key: string;
+      format: string;
+      height: number;
+      width: number;
+      params: Record<string, unknown>;
+    };
+  }
+}
+
+const ADSTERRA_KEY = '478dd269fa6082e15176f21a72b141bc';
+const ADSTERRA_SCRIPT_SRC = `https://bicea.org/22/${ADSTERRA_KEY}`;
+const STAGGER_MS = 400;
+
+let nextInjectAt = 0;
 
 export function AdsterraBanner({
   isPro,
@@ -29,13 +33,62 @@ export function AdsterraBanner({
   onOpenProModal,
   className = '',
 }: AdsterraBannerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isPro || driverMode) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    const now = Date.now();
+    const scheduledAt = Math.max(now, nextInjectAt);
+    nextInjectAt = scheduledAt + STAGGER_MS;
+    const delay = Math.max(0, scheduledAt - now);
+
+    const timer = window.setTimeout(() => {
+      if (cancelled || !containerRef.current) return;
+      const target = containerRef.current;
+      target.innerHTML = '';
+
+      window.atOptions = {
+        key: ADSTERRA_KEY,
+        format: 'iframe',
+        height: 250,
+        width: 300,
+        params: {},
+      };
+
+      const configScript = document.createElement('script');
+      configScript.type = 'text/javascript';
+      configScript.text = `atOptions = { 'key': '${ADSTERRA_KEY}', 'format': 'iframe', 'height': 250, 'width': 300, 'params': {} };`;
+
+      const adScript = document.createElement('script');
+      adScript.type = 'text/javascript';
+      adScript.src = ADSTERRA_SCRIPT_SRC;
+      adScript.setAttribute('data-cfasync', 'false');
+      adScript.async = true;
+
+      target.appendChild(configScript);
+      target.appendChild(adScript);
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (container) {
+        container.innerHTML = '';
+      }
+    };
+  }, [isPro, driverMode]);
+
   if (isPro || driverMode) {
     return null;
   }
 
   return (
     <div
-      className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
+      className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
     >
       {onOpenProModal ? (
         <button
@@ -51,18 +104,10 @@ export function AdsterraBanner({
         </span>
       )}
 
-      <div className="flex w-full max-w-full items-center justify-center overflow-hidden">
-        <iframe
-          title="Sponsored advertisement"
-          srcDoc={ADSTERRA_SRC_DOC}
-          width={320}
-          height={50}
-          scrolling="no"
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
-          className="h-[50px] w-[320px] max-w-full overflow-hidden border-0 bg-transparent"
-          loading="lazy"
-        />
-      </div>
+      <div
+        ref={containerRef}
+        className="mx-auto h-[250px] w-[300px] max-w-full overflow-hidden rounded-xl bg-[#090b0e]/40"
+      />
     </div>
   );
 }

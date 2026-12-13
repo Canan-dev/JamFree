@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdBanner } from '@/components/AdBanner';
 import { AdsterraBanner } from '@/components/AdsterraBanner';
 import { CorridorCard } from '@/components/CorridorCard';
@@ -1242,69 +1242,90 @@ export function JamFreeApp() {
     );
   };
 
-  const renderAlertsList = (limit?: number) => {
+  const renderAlertsList = (limit?: number, showAdBetween = false) => {
     const items = limit ? alertCorridors.slice(0, limit) : alertCorridors;
 
     if (items.length === 0) {
       return (
-        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-4 text-xs text-[#9ca3af]">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#22c55e]" />
-          <span>All monitored Kampala corridors are currently clear.</span>
+        <div className="space-y-3">
+          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-4 text-xs text-[#9ca3af]">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#22c55e]" />
+            <span>All monitored Kampala corridors are currently clear.</span>
+          </div>
+          {showAdBetween && (
+            <AdsterraBanner
+              isPro={proStatus.isPro}
+              driverMode={driverAudio.enabled}
+              onOpenProModal={() => openProModal('upgrade')}
+            />
+          )}
         </div>
       );
     }
 
+    const adInsertIndex = items.length > 1 ? 0 : 0;
+
     return (
       <div className="space-y-2">
-        {items.map((c) => {
+        {items.map((c, idx) => {
           const meta = STATUS_META[c.status];
           const title =
             c.status === 'jammed'
               ? 'Heavy Traffic'
               : c.cause || 'Slow Flow';
           return (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => handleFocusCorridor(c.id)}
-              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-3 text-left transition hover:border-white/20 hover:bg-[#171c25]"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <div
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.iconBgClass}`}
-                >
-                  <AlertTriangle className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="truncate text-xs font-semibold text-white">
-                      {title}
-                    </p>
-                    {c.cause && c.status === 'jammed' && (
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${CAUSE_META[c.cause].pillClass}`}
-                      >
+            <Fragment key={c.id}>
+              <button
+                type="button"
+                onClick={() => handleFocusCorridor(c.id)}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-3 text-left transition hover:border-white/20 hover:bg-[#171c25]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.iconBgClass}`}
+                  >
+                    <AlertTriangle className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-xs font-semibold text-white">
+                        {title}
+                      </p>
+                      {c.cause && c.status === 'jammed' && (
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${CAUSE_META[c.cause].dotClass}`}
-                        />
-                        {c.cause}
-                      </span>
+                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${CAUSE_META[c.cause].pillClass}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${CAUSE_META[c.cause].dotClass}`}
+                          />
+                          {c.cause}
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-[#9ca3af]">
+                      {c.name} ({c.segment})
+                    </p>
+                    {c.causeReason && (
+                      <p className="truncate text-[10px] text-slate-300/80">
+                        {c.causeReason}
+                      </p>
                     )}
                   </div>
-                  <p className="truncate text-[11px] text-[#9ca3af]">
-                    {c.name} ({c.segment})
-                  </p>
-                  {c.causeReason && (
-                    <p className="truncate text-[10px] text-slate-300/80">
-                      {c.causeReason}
-                    </p>
-                  )}
                 </div>
-              </div>
-              <span className="shrink-0 text-[11px] text-[#6b7280]">
-                {formatRelativeTime(c.updatedAt, nowMs)}
-              </span>
-            </button>
+                <span className="shrink-0 text-[11px] text-[#6b7280]">
+                  {formatRelativeTime(c.updatedAt, nowMs)}
+                </span>
+              </button>
+              {showAdBetween && idx === adInsertIndex && (
+                <div className="py-1">
+                  <AdsterraBanner
+                    isPro={proStatus.isPro}
+                    driverMode={driverAudio.enabled}
+                    onOpenProModal={() => openProModal('upgrade')}
+                  />
+                </div>
+              )}
+            </Fragment>
           );
         })}
       </div>
@@ -1668,6 +1689,13 @@ export function JamFreeApp() {
         )}
       </div>
 
+      {/* Sponsored Ad (Free users only) right above App Version */}
+      <AdsterraBanner
+        isPro={proStatus.isPro}
+        driverMode={driverAudio.enabled}
+        onOpenProModal={() => openProModal('upgrade')}
+      />
+
       {/* App Version Badge & Manual Update Check */}
       <div className="rounded-2xl border border-white/10 bg-[#11151c] px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1702,7 +1730,7 @@ export function JamFreeApp() {
     </div>
   );
 
-  const renderFilterAndList = (compact = false) => (
+  const renderFilterAndList = (compact = false, showAdInFeed = false) => (
     <div className="space-y-2.5">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
@@ -1769,24 +1797,39 @@ export function JamFreeApp() {
         <div className="space-y-2">
           {filteredCorridors.map((corridor, idx) => {
             const distKm = distanceMap.get(corridor.id);
+            const showAdHere =
+              showAdInFeed &&
+              (idx === 3 ||
+                (filteredCorridors.length < 4 &&
+                  idx === filteredCorridors.length - 1));
             return (
-              <CorridorCard
-                key={corridor.id}
-                corridor={corridor}
-                corridorMap={corridorMap}
-                index={idx}
-                isSelected={corridor.id === selectedId}
-                distanceLabel={
-                  distKm !== undefined && distKm < 30
-                    ? formatDistance(distKm)
-                    : null
-                }
-                isPro={proStatus.isPro}
-                nowMs={nowMs}
-                onOpenProModal={() => openProModal('upgrade')}
-                onSelect={(c) => setSelectedId(c.id)}
-                onFocusBypass={handleFocusCorridor}
-              />
+              <Fragment key={corridor.id}>
+                <CorridorCard
+                  corridor={corridor}
+                  corridorMap={corridorMap}
+                  index={idx}
+                  isSelected={corridor.id === selectedId}
+                  distanceLabel={
+                    distKm !== undefined && distKm < 30
+                      ? formatDistance(distKm)
+                      : null
+                  }
+                  isPro={proStatus.isPro}
+                  nowMs={nowMs}
+                  onOpenProModal={() => openProModal('upgrade')}
+                  onSelect={(c) => setSelectedId(c.id)}
+                  onFocusBypass={handleFocusCorridor}
+                />
+                {showAdHere && (
+                  <div className="py-1.5">
+                    <AdsterraBanner
+                      isPro={proStatus.isPro}
+                      driverMode={driverAudio.enabled}
+                      onOpenProModal={() => openProModal('upgrade')}
+                    />
+                  </div>
+                )}
+              </Fragment>
             );
           })}
         </div>
@@ -2188,11 +2231,6 @@ export function JamFreeApp() {
                     </button>
                   </div>
                   {renderAlertsList(4)}
-                  <AdsterraBanner
-                    isPro={proStatus.isPro}
-                    driverMode={driverAudio.enabled}
-                    onOpenProModal={() => openProModal('upgrade')}
-                  />
                 </div>
               </div>
             </div>
@@ -2203,12 +2241,7 @@ export function JamFreeApp() {
           <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
             <div className="mx-auto max-w-3xl space-y-3">
               {renderLocationTrafficCard(false)}
-              <AdsterraBanner
-                isPro={proStatus.isPro}
-                driverMode={driverAudio.enabled}
-                onOpenProModal={() => openProModal('upgrade')}
-              />
-              {renderFilterAndList(false)}
+              {renderFilterAndList(false, true)}
             </div>
           </div>
         )}
@@ -2231,33 +2264,19 @@ export function JamFreeApp() {
                 onFocusCorridor={handleFocusCorridor}
               />
 
-              <AdsterraBanner
-                isPro={proStatus.isPro}
-                driverMode={driverAudio.enabled}
-                onOpenProModal={() => openProModal('upgrade')}
-              />
-
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-white">
                   Active Traffic Alerts ({alertCorridors.length})
                 </h2>
               </div>
-              {renderAlertsList()}
+              {renderAlertsList(undefined, true)}
             </div>
           </div>
         )}
 
         {activeTab === 'settings' && (
           <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="space-y-4">
-              {renderSettingsPanel()}
-              <AdsterraBanner
-                isPro={proStatus.isPro}
-                driverMode={driverAudio.enabled}
-                onOpenProModal={() => openProModal('upgrade')}
-                className="mx-auto max-w-2xl"
-              />
-            </div>
+            {renderSettingsPanel()}
           </div>
         )}
       </main>
@@ -2271,14 +2290,6 @@ export function JamFreeApp() {
 
       {/* Mobile Bottom Dock (< 1024px): Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
       <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
-        {activeTab === 'map' && (
-          <AdsterraBanner
-            isPro={proStatus.isPro}
-            driverMode={driverAudio.enabled}
-            onOpenProModal={() => openProModal('upgrade')}
-            className="py-1.5"
-          />
-        )}
         <AdBanner
           isPro={proStatus.isPro}
           onOpenProModal={() => openProModal('upgrade')}
