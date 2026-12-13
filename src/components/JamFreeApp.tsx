@@ -1253,11 +1253,14 @@ export function JamFreeApp() {
             <span>All monitored Kampala corridors are currently clear.</span>
           </div>
           {showAdBetween && (
-            <AdsterraBanner
-              isPro={proStatus.isPro}
-              driverMode={driverAudio.enabled}
-              onOpenProModal={() => openProModal('upgrade')}
-            />
+            <div className="md:hidden">
+              <AdsterraBanner
+                isPro={proStatus.isPro}
+                driverMode={driverAudio.enabled}
+                variant="large"
+                onOpenProModal={() => openProModal('upgrade')}
+              />
+            </div>
           )}
         </div>
       );
@@ -1317,10 +1320,11 @@ export function JamFreeApp() {
                 </span>
               </button>
               {showAdBetween && idx === adInsertIndex && (
-                <div className="py-1">
+                <div className="py-1 md:hidden">
                   <AdsterraBanner
                     isPro={proStatus.isPro}
                     driverMode={driverAudio.enabled}
+                    variant="large"
                     onOpenProModal={() => openProModal('upgrade')}
                   />
                 </div>
@@ -1689,12 +1693,15 @@ export function JamFreeApp() {
         )}
       </div>
 
-      {/* Sponsored Ad (Free users only) right above App Version */}
-      <AdsterraBanner
-        isPro={proStatus.isPro}
-        driverMode={driverAudio.enabled}
-        onOpenProModal={() => openProModal('upgrade')}
-      />
+      {/* Sponsored Ad (Free users only, mobile < md; desktop uses Left Ad Sidebar) */}
+      <div className="md:hidden">
+        <AdsterraBanner
+          isPro={proStatus.isPro}
+          driverMode={driverAudio.enabled}
+          variant="large"
+          onOpenProModal={() => openProModal('upgrade')}
+        />
+      </div>
 
       {/* App Version Badge & Manual Update Check */}
       <div className="rounded-2xl border border-white/10 bg-[#11151c] px-4 py-3">
@@ -1821,10 +1828,11 @@ export function JamFreeApp() {
                   onFocusBypass={handleFocusCorridor}
                 />
                 {showAdHere && (
-                  <div className="py-1.5">
+                  <div className="py-1.5 md:hidden">
                     <AdsterraBanner
                       isPro={proStatus.isPro}
                       driverMode={driverAudio.enabled}
+                      variant="large"
                       onOpenProModal={() => openProModal('upgrade')}
                     />
                   </div>
@@ -2067,6 +2075,29 @@ export function JamFreeApp() {
             onFocusCorridor={handleFocusCorridor}
           />
         )}
+
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          {!proStatus.isPro && !driverAudio.enabled && (
+            <aside
+              aria-label="Sponsored advertisements"
+              className="jamfree-scroll hidden w-[324px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 backdrop-blur-xl md:flex"
+            >
+              <AdsterraBanner
+                isPro={proStatus.isPro}
+                driverMode={driverAudio.enabled}
+                variant="large"
+                onOpenProModal={() => openProModal('upgrade')}
+              />
+              <AdsterraBanner
+                isPro={proStatus.isPro}
+                driverMode={driverAudio.enabled}
+                variant="large"
+                onOpenProModal={() => openProModal('upgrade')}
+              />
+            </aside>
+          )}
+
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {activeTab === 'map' && (
           <>
             {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below */}
@@ -2279,7 +2310,21 @@ export function JamFreeApp() {
             {renderSettingsPanel()}
           </div>
         )}
+          </div>
+        </div>
       </main>
+
+      {/* Desktop Bottom 320x50 Footer Banner (Free users & non-driver mode only) */}
+      {!proStatus.isPro && !driverAudio.enabled && (
+        <div className="hidden shrink-0 justify-center px-3 pb-1.5 pt-1 lg:flex">
+          <AdsterraBanner
+            isPro={proStatus.isPro}
+            driverMode={driverAudio.enabled}
+            variant="compact"
+            onOpenProModal={() => openProModal('upgrade')}
+          />
+        </div>
+      )}
 
       {/* Desktop Bottom Ad Banner (Free users only; hidden when isPro === true) */}
       <AdBanner
@@ -2288,8 +2333,14 @@ export function JamFreeApp() {
         className="mx-3 mb-2 hidden lg:flex"
       />
 
-      {/* Mobile Bottom Dock (< 1024px): Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
+      {/* Mobile Bottom Dock (< 1024px): Footer Ad + Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
       <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
+        <AdsterraBanner
+          isPro={proStatus.isPro}
+          driverMode={driverAudio.enabled}
+          variant="compact"
+          onOpenProModal={() => openProModal('upgrade')}
+        />
         <AdBanner
           isPro={proStatus.isPro}
           onOpenProModal={() => openProModal('upgrade')}

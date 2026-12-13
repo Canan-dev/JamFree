@@ -1,113 +1,120 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useMemo } from 'react';
+
+export type AdsterraVariant = 'large' | 'compact';
 
 interface AdsterraBannerProps {
   isPro: boolean;
   driverMode?: boolean;
+  variant?: AdsterraVariant;
   onOpenProModal?: () => void;
   className?: string;
 }
 
-declare global {
-  interface Window {
-    atOptions?: {
-      key: string;
-      format: string;
-      height: number;
-      width: number;
-      params: Record<string, unknown>;
-    };
-  }
+const AD_CONFIG: Record<
+  AdsterraVariant,
+  { key: string; width: number; height: number }
+> = {
+  large: {
+    key: '478dd269fa6082e15176f21a72b141bc',
+    width: 300,
+    height: 250,
+  },
+  compact: {
+    key: '2cfcb7ed39d297b14e4f14b95d5d24ec',
+    width: 320,
+    height: 50,
+  },
+};
+
+function buildAdSrcDoc(variant: AdsterraVariant): string {
+  const { key, width, height } = AD_CONFIG[variant];
+  return `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <base href="https://jamfree.vercel.app/" />
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="text/javascript">
+      atOptions = {
+        'key': '${key}',
+        'format': 'iframe',
+        'height': ${height},
+        'width': ${width},
+        'params': {}
+      };
+    </script>
+    <script type="text/javascript" data-cfasync="false" src="https://bicea.org/22/${key}"></script>
+  </body>
+</html>`;
 }
-
-const ADSTERRA_KEY = '478dd269fa6082e15176f21a72b141bc';
-const ADSTERRA_SCRIPT_SRC = `https://bicea.org/22/${ADSTERRA_KEY}`;
-const STAGGER_MS = 400;
-
-let nextInjectAt = 0;
 
 export function AdsterraBanner({
   isPro,
   driverMode = false,
+  variant = 'large',
   onOpenProModal,
   className = '',
 }: AdsterraBannerProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (isPro || driverMode) return;
-    const container = containerRef.current;
-    if (!container) return;
-
-    let cancelled = false;
-    const now = Date.now();
-    const scheduledAt = Math.max(now, nextInjectAt);
-    nextInjectAt = scheduledAt + STAGGER_MS;
-    const delay = Math.max(0, scheduledAt - now);
-
-    const timer = window.setTimeout(() => {
-      if (cancelled || !containerRef.current) return;
-      const target = containerRef.current;
-      target.innerHTML = '';
-
-      window.atOptions = {
-        key: ADSTERRA_KEY,
-        format: 'iframe',
-        height: 250,
-        width: 300,
-        params: {},
-      };
-
-      const configScript = document.createElement('script');
-      configScript.type = 'text/javascript';
-      configScript.text = `atOptions = { 'key': '${ADSTERRA_KEY}', 'format': 'iframe', 'height': 250, 'width': 300, 'params': {} };`;
-
-      const adScript = document.createElement('script');
-      adScript.type = 'text/javascript';
-      adScript.src = ADSTERRA_SCRIPT_SRC;
-      adScript.setAttribute('data-cfasync', 'false');
-      adScript.async = true;
-
-      target.appendChild(configScript);
-      target.appendChild(adScript);
-    }, delay);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      if (container) {
-        container.innerHTML = '';
-      }
-    };
-  }, [isPro, driverMode]);
+  const config = AD_CONFIG[variant];
+  const srcDoc = useMemo(() => buildAdSrcDoc(variant), [variant]);
 
   if (isPro || driverMode) {
     return null;
   }
 
+  const isCompact = variant === 'compact';
+
   return (
     <div
-      className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${className}`}
+      className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center rounded-2xl border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
+        isCompact ? 'gap-1 px-2.5 py-1.5' : 'gap-2 px-3 py-2.5'
+      } ${className}`}
     >
-      {onOpenProModal ? (
-        <button
-          type="button"
-          onClick={onOpenProModal}
-          className="text-[10px] font-medium tracking-wide text-[#9ca3af] transition hover:text-amber-300"
-        >
-          Sponsored • Remove ads with Pro
-        </button>
-      ) : (
-        <span className="text-[10px] font-medium tracking-wide text-[#9ca3af]">
-          Sponsored • Remove ads with Pro
-        </span>
-      )}
+      <div className="flex items-center justify-center gap-1 text-[10px] font-medium tracking-wide text-[#9ca3af]">
+        <span>SPONSORED</span>
+        <span>•</span>
+        {onOpenProModal ? (
+          <button
+            type="button"
+            onClick={onOpenProModal}
+            className="text-[#9ca3af] underline-offset-2 transition hover:text-amber-300 hover:underline"
+          >
+            Remove ads with Pro
+          </button>
+        ) : (
+          <span>Remove ads with Pro</span>
+        )}
+      </div>
 
       <div
-        ref={containerRef}
-        className="mx-auto h-[250px] w-[300px] max-w-full overflow-hidden rounded-xl bg-[#090b0e]/40"
-      />
+        style={{ width: config.width, height: config.height }}
+        className="mx-auto max-w-full overflow-hidden rounded-xl bg-[#090b0e]/40"
+      >
+        <iframe
+          title={`Sponsored advertisement (${config.width}x${config.height})`}
+          srcDoc={srcDoc}
+          width={config.width}
+          height={config.height}
+          scrolling="no"
+          className="block h-full w-full border-0"
+        />
+      </div>
     </div>
   );
 }
