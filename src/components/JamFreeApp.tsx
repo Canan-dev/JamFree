@@ -1698,7 +1698,7 @@ export function JamFreeApp() {
       {/* Sponsored Ad (Free users only, mobile < md; desktop uses Left Ad Sidebar) */}
       <div className="md:hidden">
         <AdsterraBanner
-          key={`${activeTab}-mobile-settings`}
+          key={`${activeTab}-mobile-ad`}
           isPro={proStatus.isPro}
           driverMode={driverAudio.enabled}
           variant="large"
@@ -1833,7 +1833,7 @@ export function JamFreeApp() {
                 {showAdHere && (
                   <div className="py-1.5 md:hidden">
                     <AdsterraBanner
-                      key={`${activeTab}-mobile-roads`}
+                      key={`${activeTab}-mobile-ad`}
                       isPro={proStatus.isPro}
                       driverMode={driverAudio.enabled}
                       variant="large"
@@ -2147,7 +2147,7 @@ export function JamFreeApp() {
                 )}
               </div>
 
-              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-40">
+              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-36">
                 <DestinationPlanner
                   destination={destination}
                   analysis={routeAnalysis}
@@ -2173,6 +2173,15 @@ export function JamFreeApp() {
                 />
                 {renderLocationTrafficCard(true)}
                 <RoadsOverview corridors={corridors} compact />
+                <div className="md:hidden">
+                  <AdsterraBanner
+                    key={`${activeTab}-mobile-ad`}
+                    isPro={proStatus.isPro}
+                    driverMode={driverAudio.enabled}
+                    variant="large"
+                    onOpenProModal={() => openProModal('upgrade')}
+                  />
+                </div>
                 {renderFilterAndList(true)}
               </div>
             </div>
@@ -2276,7 +2285,7 @@ export function JamFreeApp() {
         )}
 
         {activeTab === 'roads' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-40">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-36">
             <div className="mx-auto max-w-3xl space-y-3">
               {renderLocationTrafficCard(false)}
               {renderFilterAndList(false, true)}
@@ -2285,7 +2294,7 @@ export function JamFreeApp() {
         )}
 
         {activeTab === 'alerts' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-40">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-36">
             <div className="mx-auto max-w-2xl space-y-4">
               {/* Saved Rush-Hour Routes (Pro) */}
               <SavedRushHourRoutesCard
@@ -2307,13 +2316,22 @@ export function JamFreeApp() {
                   Active Traffic Alerts ({alertCorridors.length})
                 </h2>
               </div>
-              {renderAlertsList(undefined, true)}
+              {renderAlertsList(undefined, false)}
+              <div className="md:hidden">
+                <AdsterraBanner
+                  key={`${activeTab}-mobile-ad`}
+                  isPro={proStatus.isPro}
+                  driverMode={driverAudio.enabled}
+                  variant="large"
+                  onOpenProModal={() => openProModal('upgrade')}
+                />
+              </div>
             </div>
           </div>
         )}
 
         {activeTab === 'settings' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-40">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-36">
             {renderSettingsPanel()}
           </div>
         )}
@@ -2328,18 +2346,8 @@ export function JamFreeApp() {
         className="mx-3 mb-2 hidden lg:flex"
       />
 
-      {/* Mobile Bottom Dock (< 1024px): Footer Ad (< md only) + Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
+      {/* Mobile Bottom Dock (< 1024px): Pro Banner + Search Pill + Liquid Glass Nav stacked cleanly */}
       <div className="z-30 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0A0F1C]/92 px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
-        <div className="md:hidden">
-          <AdsterraBanner
-            key={`${activeTab}-mobile-footer`}
-            isPro={proStatus.isPro}
-            driverMode={driverAudio.enabled}
-            variant="compact"
-            staggerMs={150}
-            onOpenProModal={() => openProModal('upgrade')}
-          />
-        </div>
         <AdBanner
           isPro={proStatus.isPro}
           onOpenProModal={() => openProModal('upgrade')}

@@ -98,7 +98,7 @@ export function AdsterraBanner({
   return (
     <div
       className={`ios-liquid-glass mx-auto flex w-fit max-w-full flex-col items-center justify-center rounded-2xl border border-white/10 shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
-        isCompact ? 'gap-1 px-2.5 py-1.5' : 'gap-2 px-3 py-2.5'
+        isCompact ? 'gap-1 px-2.5 py-1.5' : 'gap-2 px-2 py-2.5'
       } ${className}`}
     >
       <div className="flex items-center justify-center gap-1 text-[10px] font-medium tracking-wide text-[#9ca3af]">
@@ -119,7 +119,9 @@ export function AdsterraBanner({
 
       <div
         style={{ width: config.width, height: config.height }}
-        className="mx-auto max-w-full overflow-hidden rounded-xl bg-[#090b0e]/40"
+        className={`mx-auto overflow-hidden rounded-xl bg-[#090b0e]/40 ${
+          isCompact ? 'max-w-full' : 'h-[250px] w-[300px]'
+        }`}
       >
         {ready && (
           <iframe
