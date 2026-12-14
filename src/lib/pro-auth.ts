@@ -50,12 +50,41 @@ export const PRO_PLANS: Record<ProPlanId, ProPlanConfig> = {
   },
 };
 
+export const OWNER_PRO_PHONE = '+256768939806';
+export const OWNER_PRO_PLAN = 'Owner Lifetime Pro';
+export const OWNER_PRO_EXPIRES_AT = '2099-12-31T23:59:59.000Z';
+
+export function isOwnerPhone(phone: string | null | undefined): boolean {
+  if (!phone) return false;
+  const trimmed = phone.trim();
+  if (trimmed === OWNER_PRO_PHONE) return true;
+  return normalizeUgandanPhone(trimmed) === OWNER_PRO_PHONE;
+}
+
+export function proRedisKey(phone: string): string {
+  return `pro:${phone}`;
+}
+
+export async function ensureOwnerProInRedis(): Promise<void> {
+  try {
+    await redisSetJson(proRedisKey(OWNER_PRO_PHONE), {
+      isPro: true,
+      phone: OWNER_PRO_PHONE,
+      plan: OWNER_PRO_PLAN,
+      planType: OWNER_PRO_PLAN,
+      expiresAt: OWNER_PRO_EXPIRES_AT,
+    });
+  } catch {
+    // Ignore Redis errors so owner bypass still works if Redis is unavailable
+  }
+}
+
 export interface ProUserRecord {
   phone: string;
   pinHash: string;
   recoveryCodeHash: string;
   proExpiresAt: string | null;
-  planType: ProPlanId | null;
+  planType: ProPlanId | string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -301,7 +330,9 @@ export async function activateProFromOrder(
 }
 
 export function isUserProActive(user: ProUserRecord | null): boolean {
-  if (!user?.proExpiresAt) return false;
+  if (!user) return false;
+  if (isOwnerPhone(user.phone)) return true;
+  if (!user.proExpiresAt) return false;
   const ms = new Date(user.proExpiresAt).getTime();
   return Number.isFinite(ms) && ms > Date.now();
 }
@@ -312,11 +343,36 @@ export async function getRequestProStatus(req: NextRequest): Promise<{
   user: ProUserRecord | null;
 }> {
   const rawPhone = getSessionPhone(req);
-  const phone = rawPhone ? normalizeUgandanPhone(rawPhone) : null;
+  const phone = rawPhone ? normalizeUgandanPhone(rawPhone) ?? rawPhone : null;
   if (!phone) {
     return { isPro: false, phone: null, user: null };
   }
   const user = await getUserRecord(phone);
+  if (isOwnerPhone(phone)) {
+    await ensureOwnerProInRedis();
+    const nowIso = new Date().toISOString();
+    const ownerUser: ProUserRecord = user
+      ? {
+          ...user,
+          phone: OWNER_PRO_PHONE,
+          proExpiresAt: OWNER_PRO_EXPIRES_AT,
+          planType: OWNER_PRO_PLAN,
+        }
+      : {
+          phone: OWNER_PRO_PHONE,
+          pinHash: '',
+          recoveryCodeHash: '',
+          proExpiresAt: OWNER_PRO_EXPIRES_AT,
+          planType: OWNER_PRO_PLAN,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+    return {
+      isPro: true,
+      phone: OWNER_PRO_PHONE,
+      user: ownerUser,
+    };
+  }
   return {
     isPro: isUserProActive(user),
     phone,

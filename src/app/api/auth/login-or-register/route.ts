@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { formatE164Phone } from '@/lib/phone';
 import {
   clearAuthFailures,
+  ensureOwnerProInRedis,
   generateRecoveryCode,
   getUserRecord,
   hashSecret,
   isAuthRateLimited,
+  isOwnerPhone,
   isUserProActive,
   isValidPin,
+  OWNER_PRO_EXPIRES_AT,
+  OWNER_PRO_PHONE,
+  OWNER_PRO_PLAN,
   ProUserRecord,
   recordAuthFailure,
   saveUserRecord,
@@ -63,6 +68,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const isOwner = isOwnerPhone(phone);
   const existing = await getUserRecord(phone);
   if (existing) {
     const valid = await verifySecret(rawPin.trim(), existing.pinHash);
@@ -75,6 +81,26 @@ export async function POST(req: NextRequest) {
     }
 
     await clearAuthFailures(phone, ip);
+    if (isOwner) {
+      const updatedOwner: ProUserRecord = {
+        ...existing,
+        proExpiresAt: OWNER_PRO_EXPIRES_AT,
+        planType: OWNER_PRO_PLAN,
+        updatedAt: new Date().toISOString(),
+      };
+      await Promise.all([saveUserRecord(updatedOwner), ensureOwnerProInRedis()]);
+      const res = NextResponse.json({
+        ok: true,
+        isPro: true,
+        plan: OWNER_PRO_PLAN,
+        expiresAt: OWNER_PRO_EXPIRES_AT,
+        planType: OWNER_PRO_PLAN,
+        phone: OWNER_PRO_PHONE,
+      });
+      setSessionCookie(res, OWNER_PRO_PHONE);
+      return res;
+    }
+
     const isPro = isUserProActive(existing);
     const res = NextResponse.json({
       ok: true,
@@ -87,7 +113,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  if (mode === 'login') {
+  if (mode === 'login' && !isOwner) {
     await recordAuthFailure(phone, ip);
     return NextResponse.json(
       { error: 'No JamFree account found for this phone number.' },
@@ -106,20 +132,24 @@ export async function POST(req: NextRequest) {
     phone,
     pinHash,
     recoveryCodeHash,
-    proExpiresAt: null,
-    planType: null,
+    proExpiresAt: isOwner ? OWNER_PRO_EXPIRES_AT : null,
+    planType: isOwner ? OWNER_PRO_PLAN : null,
     createdAt: now,
     updatedAt: now,
   };
 
   await saveUserRecord(newUser);
+  if (isOwner) {
+    await ensureOwnerProInRedis();
+  }
   await clearAuthFailures(phone, ip);
 
   const res = NextResponse.json({
     ok: true,
-    isPro: false,
-    expiresAt: null,
-    planType: null,
+    isPro: isOwner,
+    ...(isOwner ? { plan: OWNER_PRO_PLAN } : {}),
+    expiresAt: newUser.proExpiresAt,
+    planType: newUser.planType,
     phone: newUser.phone,
     recoveryCode,
   });

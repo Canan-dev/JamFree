@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { formatE164Phone } from '@/lib/phone';
 import {
   clearAuthFailures,
+  ensureOwnerProInRedis,
   getUserRecord,
   hashSecret,
   isAuthRateLimited,
+  isOwnerPhone,
   isUserProActive,
   isValidPin,
   normalizeRecoveryCode,
+  OWNER_PRO_EXPIRES_AT,
+  OWNER_PRO_PLAN,
   recordAuthFailure,
   saveUserRecord,
   setSessionCookie,
@@ -106,13 +110,18 @@ export async function POST(req: NextRequest) {
   }
 
   await clearAuthFailures(phone, ip);
+  const isOwner = isOwnerPhone(updatedUser.phone);
+  if (isOwner) {
+    await ensureOwnerProInRedis();
+  }
   const isPro = isUserProActive(updatedUser);
 
   const res = NextResponse.json({
     ok: true,
     isPro,
-    expiresAt: updatedUser.proExpiresAt,
-    planType: updatedUser.planType,
+    ...(isOwner ? { plan: OWNER_PRO_PLAN } : {}),
+    expiresAt: isOwner ? OWNER_PRO_EXPIRES_AT : updatedUser.proExpiresAt,
+    planType: isOwner ? OWNER_PRO_PLAN : updatedUser.planType,
     phone: updatedUser.phone,
     pinReset,
   });

@@ -23,12 +23,17 @@ export function formatE164Phone(dialCode: string, localNumber: string): string {
   const cleaned = localNumber.replace(/[\s\-().]/g, '').trim();
   if (!cleaned) return '';
 
+  const dialDigits = dialCode.replace(/\D/g, '');
+  const normalizedDial = dialDigits ? `+${dialDigits}` : '+256';
+  if (normalizedDial === '+256') {
+    const ug = normalizeUgandanPhone(cleaned);
+    if (ug) return ug;
+  }
+
   let e164 = '';
   if (cleaned.startsWith('+')) {
     e164 = `+${cleaned.slice(1).replace(/\D/g, '')}`;
   } else {
-    const dialDigits = dialCode.replace(/\D/g, '');
-    const normalizedDial = dialDigits ? `+${dialDigits}` : '+256';
     const localDigits = cleaned.replace(/\D/g, '').replace(/^0+/, '');
     if (!localDigits) return '';
     e164 = `${normalizedDial}${localDigits}`;

@@ -45,6 +45,7 @@ import {
   formatDistance,
   haversineKm,
 } from '@/lib/location-traffic';
+import { normalizeUgandanPhone } from '@/lib/phone';
 import {
   analyzeDestinationRoute,
   DestinationPlace,
@@ -102,6 +103,17 @@ function readCachedCorridors(): Corridor[] {
   return INITIAL_KAMPALA_CORRIDORS;
 }
 
+const OWNER_PRO_PHONE = '+256768939806';
+const OWNER_PRO_PLAN = 'Owner Lifetime Pro';
+const OWNER_PRO_EXPIRES_AT = '2099-12-31T23:59:59.000Z';
+
+function isOwnerProPhone(phone: string | null | undefined): boolean {
+  if (!phone) return false;
+  const trimmed = phone.trim();
+  if (trimmed === OWNER_PRO_PHONE) return true;
+  return normalizeUgandanPhone(trimmed) === OWNER_PRO_PHONE;
+}
+
 function readCachedProStatus(): ProStatusState {
   const fallback: ProStatusState = {
     isPro: false,
@@ -114,6 +126,15 @@ function readCachedProStatus(): ProStatusState {
     const raw = window.localStorage.getItem(PRO_STATUS_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ProStatusState;
+      if (isOwnerProPhone(parsed.phone)) {
+        return {
+          isPro: true,
+          phone: OWNER_PRO_PHONE,
+          plan: OWNER_PRO_PLAN,
+          planType: OWNER_PRO_PLAN,
+          expiresAt: OWNER_PRO_EXPIRES_AT,
+        };
+      }
       if (typeof parsed.isPro === 'boolean') return parsed;
     }
   } catch {
@@ -417,7 +438,20 @@ export function JamFreeApp() {
           }
         }
 
-        const res = await fetch('/api/user/status', {
+        let statusUrl = '/api/user/status';
+        try {
+          const cachedRaw = window.localStorage.getItem(PRO_STATUS_CACHE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw) as { phone?: string | null };
+            if (isOwnerProPhone(cached.phone)) {
+              statusUrl = `/api/user/status?phone=${encodeURIComponent(OWNER_PRO_PHONE)}`;
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        const res = await fetch(statusUrl, {
           cache: 'no-store',
           signal: AbortSignal.timeout(4000),
         });
@@ -932,6 +966,11 @@ export function JamFreeApp() {
       phone: null,
       planType: null,
     });
+    try {
+      window.localStorage.removeItem(PRO_STATUS_CACHE_KEY);
+    } catch {
+      // ignore
+    }
     setSavedRoutes([]);
     void fetchCorridors(false);
   };
@@ -1599,18 +1638,26 @@ export function JamFreeApp() {
               {proStatus.isPro && proStatus.expiresAt ? (
                 <div className="mt-0.5 space-y-0.5 text-xs text-[#9ca3af]">
                   <p className="font-medium text-white">{proStatus.phone}</p>
-                  <p>
-                    Expires {new Date(proStatus.expiresAt).toLocaleDateString()}
-                    {nowMs !== null
-                      ? ` • ${Math.max(
-                          1,
-                          Math.ceil(
-                            (new Date(proStatus.expiresAt).getTime() - nowMs) /
-                              (1000 * 60 * 60 * 24)
-                          )
-                        )} days left`
-                      : ''}
-                  </p>
+                  {isOwnerProPhone(proStatus.phone) ||
+                  proStatus.planType === OWNER_PRO_PLAN ||
+                  proStatus.plan === OWNER_PRO_PLAN ? (
+                    <p className="text-amber-300">
+                      {OWNER_PRO_PLAN} • Never expires
+                    </p>
+                  ) : (
+                    <p>
+                      Expires {new Date(proStatus.expiresAt).toLocaleDateString()}
+                      {nowMs !== null
+                        ? ` • ${Math.max(
+                            1,
+                            Math.ceil(
+                              (new Date(proStatus.expiresAt).getTime() - nowMs) /
+                                (1000 * 60 * 60 * 24)
+                            )
+                          )} days left`
+                        : ''}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-[#9ca3af]">
@@ -2305,6 +2352,20 @@ export function JamFreeApp() {
           onClose={() => setProModalOpen(false)}
           onStatusUpdated={(next) => {
             setProStatus(next);
+            try {
+              window.localStorage.setItem(
+                PRO_STATUS_CACHE_KEY,
+                JSON.stringify({
+                  isPro: next.isPro,
+                  expiresAt: next.expiresAt,
+                  phone: next.phone,
+                  planType: next.planType,
+                  ...(next.plan ? { plan: next.plan } : {}),
+                })
+              );
+            } catch {
+              // ignore
+            }
             void fetchCorridors(false);
           }}
         />

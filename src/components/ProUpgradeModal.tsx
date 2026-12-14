@@ -24,6 +24,7 @@ export interface ProStatusState {
   expiresAt: string | null;
   phone: string | null;
   planType: string | null;
+  plan?: string | null;
   recoveryCode?: string;
 }
 
@@ -285,6 +286,7 @@ export function ProUpgradeModal({
         expiresAt?: string | null;
         phone?: string | null;
         planType?: string | null;
+        plan?: string | null;
         error?: string;
       };
       if (!res.ok || !data.ok) {
@@ -295,7 +297,8 @@ export function ProUpgradeModal({
         isPro: Boolean(data.isPro),
         expiresAt: data.expiresAt ?? null,
         phone: data.phone ?? null,
-        planType: data.planType ?? null,
+        planType: data.planType ?? data.plan ?? null,
+        plan: data.plan ?? null,
       };
       onStatusUpdated(nextStatus);
       if (nextStatus.isPro) {
@@ -341,6 +344,7 @@ export function ProUpgradeModal({
         expiresAt?: string | null;
         phone?: string | null;
         planType?: string | null;
+        plan?: string | null;
         pinReset?: boolean;
         error?: string;
       };
@@ -352,7 +356,8 @@ export function ProUpgradeModal({
         isPro: Boolean(data.isPro),
         expiresAt: data.expiresAt ?? null,
         phone: data.phone ?? null,
-        planType: data.planType ?? null,
+        planType: data.planType ?? data.plan ?? null,
+        plan: data.plan ?? null,
       };
       onStatusUpdated(nextStatus);
       setSuccessMsg(
