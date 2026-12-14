@@ -139,42 +139,39 @@ export function generateRecoveryCode(): string {
 }
 
 export function hashSecret(secret: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const salt = crypto.randomBytes(16).toString('hex');
-    crypto.scrypt(secret, salt, 64, (err, derivedKey) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      resolve(`${salt}:${derivedKey.toString('hex')}`);
-    });
-  });
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(secret, salt, 64);
+  return Promise.resolve(`${salt}:${derivedKey.toString('hex')}`);
 }
 
 export function verifySecret(
   secret: string,
   storedHash: string
 ): Promise<boolean> {
-  return new Promise((resolve) => {
-    const parts = storedHash.split(':');
-    if (parts.length !== 2) {
-      resolve(false);
-      return;
-    }
-    const [salt, keyHex] = parts;
-    if (!salt || !keyHex) {
-      resolve(false);
-      return;
-    }
-    const keyBuf = Buffer.from(keyHex, 'hex');
-    crypto.scrypt(secret, salt, 64, (err, derivedKey) => {
-      if (err || derivedKey.length !== keyBuf.length) {
-        resolve(false);
-        return;
-      }
-      resolve(crypto.timingSafeEqual(derivedKey, keyBuf));
-    });
-  });
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) {
+    return Promise.resolve(false);
+  }
+  const [salt, keyHex] = parts;
+  if (!salt || !keyHex) {
+    return Promise.resolve(false);
+  }
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const derivedKey = crypto.scryptSync(secret, salt, 64);
+  if (derivedKey.length !== keyBuf.length) {
+    return Promise.resolve(false);
+  }
+  return Promise.resolve(crypto.timingSafeEqual(derivedKey, keyBuf));
+}
+
+export function verifyPlaintextPinConstantTime(
+  candidate: string,
+  expected: string
+): boolean {
+  const a = Buffer.from(candidate, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 export function createSessionToken(phone: string): string {

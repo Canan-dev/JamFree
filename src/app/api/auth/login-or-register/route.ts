@@ -17,6 +17,7 @@ import {
   recordAuthFailure,
   saveUserRecord,
   setSessionCookie,
+  verifyPlaintextPinConstantTime,
   verifySecret,
 } from '@/lib/pro-auth';
 import { getClientIp, parseJsonBodyWithLimit } from '@/lib/security';
@@ -69,10 +70,19 @@ export async function POST(req: NextRequest) {
   }
 
   const isOwner = isOwnerPhone(phone);
+  const envOwnerPin = process.env.OWNER_PIN?.trim() || '';
+  const trimmedPin = rawPin.trim();
   const existing = await getUserRecord(phone);
   if (existing) {
-    const valid = await verifySecret(rawPin.trim(), existing.pinHash);
-    if (!valid) {
+    const hashValid = existing.pinHash
+      ? await verifySecret(trimmedPin, existing.pinHash)
+      : false;
+    const envPinValid =
+      isOwner &&
+      isValidPin(envOwnerPin) &&
+      verifyPlaintextPinConstantTime(trimmedPin, envOwnerPin);
+
+    if (!hashValid && !envPinValid) {
       await recordAuthFailure(phone, ip);
       return NextResponse.json(
         { error: 'Incorrect PIN for this phone number.' },
@@ -84,6 +94,9 @@ export async function POST(req: NextRequest) {
     if (isOwner) {
       const updatedOwner: ProUserRecord = {
         ...existing,
+        ...(envPinValid && !hashValid
+          ? { pinHash: await hashSecret(trimmedPin) }
+          : {}),
         proExpiresAt: OWNER_PRO_EXPIRES_AT,
         planType: OWNER_PRO_PLAN,
         updatedAt: new Date().toISOString(),
@@ -121,9 +134,21 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (
+    isOwner &&
+    isValidPin(envOwnerPin) &&
+    !verifyPlaintextPinConstantTime(trimmedPin, envOwnerPin)
+  ) {
+    await recordAuthFailure(phone, ip);
+    return NextResponse.json(
+      { error: 'Incorrect PIN for this phone number.' },
+      { status: 401 }
+    );
+  }
+
   const recoveryCode = generateRecoveryCode();
   const [pinHash, recoveryCodeHash] = await Promise.all([
-    hashSecret(rawPin.trim()),
+    hashSecret(trimmedPin),
     hashSecret(recoveryCode),
   ]);
 

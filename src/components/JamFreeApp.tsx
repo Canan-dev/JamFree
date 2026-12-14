@@ -49,6 +49,8 @@ import { normalizeUgandanPhone } from '@/lib/phone';
 import {
   analyzeDestinationRoute,
   DestinationPlace,
+  formatEtaDuration,
+  formatRemainingDistance,
   trimRouteToOrigin,
 } from '@/lib/route-planner';
 import { useLiquidGlassPointer } from '@/components/LiquidGlass';
@@ -126,15 +128,6 @@ function readCachedProStatus(): ProStatusState {
     const raw = window.localStorage.getItem(PRO_STATUS_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ProStatusState;
-      if (isOwnerProPhone(parsed.phone)) {
-        return {
-          isPro: true,
-          phone: OWNER_PRO_PHONE,
-          plan: OWNER_PRO_PLAN,
-          planType: OWNER_PRO_PLAN,
-          expiresAt: OWNER_PRO_EXPIRES_AT,
-        };
-      }
       if (typeof parsed.isPro === 'boolean') return parsed;
     }
   } catch {
@@ -169,6 +162,7 @@ export function JamFreeApp() {
   const [autoSpeakLocation, setAutoSpeakLocation] = useState(true);
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [pickingLocation, setPickingLocation] = useState(false);
+  const [driverDrawerOpen, setDriverDrawerOpen] = useState(false);
   const [destination, setDestination] = useState<DestinationPlace | null>(null);
   const [showIosInstallBanner, setShowIosInstallBanner] = useState(false);
   const [pushStatus, setPushStatus] = useState<
@@ -438,20 +432,7 @@ export function JamFreeApp() {
           }
         }
 
-        let statusUrl = '/api/user/status';
-        try {
-          const cachedRaw = window.localStorage.getItem(PRO_STATUS_CACHE_KEY);
-          if (cachedRaw) {
-            const cached = JSON.parse(cachedRaw) as { phone?: string | null };
-            if (isOwnerProPhone(cached.phone)) {
-              statusUrl = `/api/user/status?phone=${encodeURIComponent(OWNER_PRO_PHONE)}`;
-            }
-          }
-        } catch {
-          // ignore
-        }
-
-        const res = await fetch(statusUrl, {
+        const res = await fetch('/api/user/status', {
           cache: 'no-store',
           signal: AbortSignal.timeout(4000),
         });
@@ -1041,6 +1022,7 @@ export function JamFreeApp() {
     if (!driverAudio.enabled && !location.coords) {
       location.requestLocation(true, true);
     }
+    setDriverDrawerOpen(false);
     driverAudio.toggle();
   };
 
@@ -1048,6 +1030,7 @@ export function JamFreeApp() {
     if (!location.coords) {
       location.requestLocation(true, true);
     }
+    setDriverDrawerOpen(false);
     driverAudio.enable();
   };
 
@@ -2077,7 +2060,13 @@ export function JamFreeApp() {
           <>
             {/* PHONE / TABLET VIEW (< 1024px): Map-First top + Scrollable Overview & Roads below */}
             <div className="flex min-h-0 flex-1 flex-col lg:hidden">
-              <div className="h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
+              <div
+                className={
+                  driverAudio.enabled && !driverDrawerOpen
+                    ? 'min-h-0 w-full flex-1 border-b border-white/10'
+                    : 'h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10'
+                }
+              >
                 {isDesktop === false ? (
                   <KampalaMap
                     corridors={corridors}
@@ -2105,7 +2094,7 @@ export function JamFreeApp() {
                       setPickingLocation(false);
                     }}
                     onCancelPickLocation={() => setPickingLocation(false)}
-                    layoutKey={`mobile-${activeTab}`}
+                    layoutKey={`mobile-${activeTab}-${driverAudio.enabled ? (driverDrawerOpen ? 'open' : 'compact') : 'std'}`}
                     compactControls
                   />
                 ) : (
@@ -2115,39 +2104,88 @@ export function JamFreeApp() {
                 )}
               </div>
 
-              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-24">
-                <DestinationPlanner
-                  destination={destination}
-                  analysis={routeAnalysis}
-                  driverModeEnabled={driverAudio.enabled}
-                  driverAudioSupported={driverAudio.supported}
-                  onSelectDestination={(place) => setDestination(place)}
-                  onClearDestination={() => setDestination(null)}
-                  onFocusCorridor={handleFocusCorridor}
-                  onStartDriverMode={handleStartDriverMode}
-                  onSpeakRouteUpdate={driverAudio.speakBriefing}
-                  onSearchFocus={() => {
-                    if (!location.coords && location.state !== 'locating') {
-                      location.requestLocation(true, true);
-                    }
-                  }}
-                  locationDenied={location.state === 'denied'}
-                  manualStartSpots={KAMPALA_DEMO_SPOTS}
-                  onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
-                  routeOfflineError={routeOfflineError}
-                  compact
-                  isPro={proStatus.isPro}
-                  onOpenProModal={() => openProModal('upgrade')}
-                />
-                {renderLocationTrafficCard(true)}
-                <RoadsOverview corridors={corridors} compact />
-                {renderFilterAndList(true)}
-              </div>
+              {driverAudio.enabled && (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0b0e14]/95 px-3 py-2 backdrop-blur-xl">
+                  <p className="min-w-0 flex-1 truncate text-xs text-[#d1d5db]">
+                    {routeAnalysis && !routeAnalysis.arrived
+                      ? `Where are you going? • Going to ${routeAnalysis.destination.name} • ${formatEtaDuration(routeAnalysis.etaMinutes)} (${formatRemainingDistance(routeAnalysis.roadDistanceKm)}) • ${
+                          locationSummary?.nearest.corridor
+                            ? STATUS_META[locationSummary.nearest.corridor.status].label
+                            : 'Clear'
+                        }`
+                      : `Where are you going? • ${
+                          locationSummary?.nearest.corridor
+                            ? `${locationSummary.nearest.corridor.name} • ${STATUS_META[locationSummary.nearest.corridor.status].label}`
+                            : 'Clear'
+                        }`}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <select
+                      aria-label="Filter roads by direction"
+                      value={directionFilter}
+                      onChange={(e) =>
+                        setDirectionFilter(e.target.value as DirectionFilter)
+                      }
+                      className="rounded-xl border border-white/15 bg-[#11151c] px-2 py-1.5 text-[11px] font-medium text-white focus:border-[#22c55e]/60 focus:outline-none"
+                    >
+                      <option value="all">All Roads</option>
+                      <option value="inbound">Inbound to CBD</option>
+                      <option value="outbound">Outbound</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setDriverDrawerOpen((prev) => !prev)}
+                      className="shrink-0 rounded-xl bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-[#090b0e] transition hover:bg-amber-300 active:scale-95"
+                    >
+                      {driverDrawerOpen
+                        ? 'Hide Roads & Alerts ▼'
+                        : 'Show Roads & Alerts ▲'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(!driverAudio.enabled || driverDrawerOpen) && (
+                <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-24 transition-all duration-200">
+                  <DestinationPlanner
+                    destination={destination}
+                    analysis={routeAnalysis}
+                    driverModeEnabled={driverAudio.enabled}
+                    driverAudioSupported={driverAudio.supported}
+                    onSelectDestination={(place) => setDestination(place)}
+                    onClearDestination={() => setDestination(null)}
+                    onFocusCorridor={handleFocusCorridor}
+                    onStartDriverMode={handleStartDriverMode}
+                    onSpeakRouteUpdate={driverAudio.speakBriefing}
+                    onSearchFocus={() => {
+                      if (!location.coords && location.state !== 'locating') {
+                        location.requestLocation(true, true);
+                      }
+                    }}
+                    locationDenied={location.state === 'denied'}
+                    manualStartSpots={KAMPALA_DEMO_SPOTS}
+                    onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
+                    routeOfflineError={routeOfflineError}
+                    compact
+                    isPro={proStatus.isPro}
+                    onOpenProModal={() => openProModal('upgrade')}
+                  />
+                  {renderLocationTrafficCard(true)}
+                  <RoadsOverview corridors={corridors} compact />
+                  {renderFilterAndList(true)}
+                </div>
+              )}
             </div>
 
             {/* DESKTOP VIEW (>= 1024px): Prominent Live Map + 3-Column Dashboard below */}
             <div className="hidden min-h-0 flex-1 flex-col lg:flex">
-              <div className="h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
+              <div
+                className={
+                  driverAudio.enabled && !driverDrawerOpen
+                    ? 'min-h-0 w-full flex-1 border-b border-white/10'
+                    : 'h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10'
+                }
+              >
                 {isDesktop === true ? (
                   <KampalaMap
                     corridors={corridors}
@@ -2175,7 +2213,7 @@ export function JamFreeApp() {
                       setPickingLocation(false);
                     }}
                     onCancelPickLocation={() => setPickingLocation(false)}
-                    layoutKey={`desktop-${activeTab}`}
+                    layoutKey={`desktop-${activeTab}-${driverAudio.enabled ? (driverDrawerOpen ? 'open' : 'compact') : 'std'}`}
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-[#141921] text-sm text-[#9ca3af]">
@@ -2184,61 +2222,104 @@ export function JamFreeApp() {
                 )}
               </div>
 
-              <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4">
-                {/* Left Column: Destination Planner + Location Traffic + Roads Overview */}
-                <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-                  <DestinationPlanner
-                    destination={destination}
-                    analysis={routeAnalysis}
-                    driverModeEnabled={driverAudio.enabled}
-                    driverAudioSupported={driverAudio.supported}
-                    onSelectDestination={(place) => setDestination(place)}
-                    onClearDestination={() => setDestination(null)}
-                    onFocusCorridor={handleFocusCorridor}
-                    onStartDriverMode={handleStartDriverMode}
-                    onSpeakRouteUpdate={driverAudio.speakBriefing}
-                    onSearchFocus={() => {
-                      if (!location.coords && location.state !== 'locating') {
-                        location.requestLocation(true, true);
+              {driverAudio.enabled && (
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0b0e14]/95 px-4 py-2 backdrop-blur-xl">
+                  <p className="min-w-0 flex-1 truncate text-xs text-[#d1d5db]">
+                    {routeAnalysis && !routeAnalysis.arrived
+                      ? `Where are you going? • Going to ${routeAnalysis.destination.name} • ${formatEtaDuration(routeAnalysis.etaMinutes)} (${formatRemainingDistance(routeAnalysis.roadDistanceKm)}) • ${
+                          locationSummary?.nearest.corridor
+                            ? STATUS_META[locationSummary.nearest.corridor.status].label
+                            : 'Clear'
+                        }`
+                      : `Where are you going? • ${
+                          locationSummary?.nearest.corridor
+                            ? `${locationSummary.nearest.corridor.name} • ${STATUS_META[locationSummary.nearest.corridor.status].label}`
+                            : 'Clear'
+                        }`}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <select
+                      aria-label="Filter roads by direction"
+                      value={directionFilter}
+                      onChange={(e) =>
+                        setDirectionFilter(e.target.value as DirectionFilter)
                       }
-                    }}
-                    locationDenied={location.state === 'denied'}
-                    manualStartSpots={KAMPALA_DEMO_SPOTS}
-                    onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
-                    routeOfflineError={routeOfflineError}
-                    isPro={proStatus.isPro}
-                    onOpenProModal={() => openProModal('upgrade')}
-                  />
-                  {renderLocationTrafficCard(false)}
-                  <RoadsOverview corridors={corridors} />
-                </div>
-
-                {/* Middle Column: Filter Tabs + Road List */}
-                <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
-                  {renderFilterAndList(false)}
-                </div>
-
-                {/* Right Column: Alerts */}
-                <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <Bell className="h-4 w-4 text-[#fbbf24]" />
-                      <h2 className="text-sm font-semibold text-white">
-                        Alerts
-                      </h2>
-                    </div>
+                      className="rounded-xl border border-white/15 bg-[#11151c] px-2.5 py-1.5 text-xs font-medium text-white focus:border-[#22c55e]/60 focus:outline-none"
+                    >
+                      <option value="all">All Roads</option>
+                      <option value="inbound">Inbound to CBD</option>
+                      <option value="outbound">Outbound</option>
+                    </select>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('alerts')}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
+                      onClick={() => setDriverDrawerOpen((prev) => !prev)}
+                      className="shrink-0 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-[#090b0e] transition hover:bg-amber-300 active:scale-95"
                     >
-                      <span>See all</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      {driverDrawerOpen
+                        ? 'Hide Roads & Alerts ▼'
+                        : 'Show Roads & Alerts ▲'}
                     </button>
                   </div>
-                  {renderAlertsList(4)}
                 </div>
-              </div>
+              )}
+
+              {(!driverAudio.enabled || driverDrawerOpen) && (
+                <div className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4 transition-all duration-200">
+                  {/* Left Column: Destination Planner + Location Traffic + Roads Overview */}
+                  <div className="jamfree-scroll col-span-3 flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+                    <DestinationPlanner
+                      destination={destination}
+                      analysis={routeAnalysis}
+                      driverModeEnabled={driverAudio.enabled}
+                      driverAudioSupported={driverAudio.supported}
+                      onSelectDestination={(place) => setDestination(place)}
+                      onClearDestination={() => setDestination(null)}
+                      onFocusCorridor={handleFocusCorridor}
+                      onStartDriverMode={handleStartDriverMode}
+                      onSpeakRouteUpdate={driverAudio.speakBriefing}
+                      onSearchFocus={() => {
+                        if (!location.coords && location.state !== 'locating') {
+                          location.requestLocation(true, true);
+                        }
+                      }}
+                      locationDenied={location.state === 'denied'}
+                      manualStartSpots={KAMPALA_DEMO_SPOTS}
+                      onManualRoadSelect={(spot) => location.setDemoLocation(spot)}
+                      routeOfflineError={routeOfflineError}
+                      isPro={proStatus.isPro}
+                      onOpenProModal={() => openProModal('upgrade')}
+                    />
+                    {renderLocationTrafficCard(false)}
+                    <RoadsOverview corridors={corridors} />
+                  </div>
+
+                  {/* Middle Column: Filter Tabs + Road List */}
+                  <div className="jamfree-scroll col-span-5 min-h-0 overflow-y-auto pr-1">
+                    {renderFilterAndList(false)}
+                  </div>
+
+                  {/* Right Column: Alerts */}
+                  <div className="jamfree-scroll col-span-4 flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
+                    <div className="flex items-center justify-between px-1">
+                      <div className="flex items-center gap-2">
+                        <Bell className="h-4 w-4 text-[#fbbf24]" />
+                        <h2 className="text-sm font-semibold text-white">
+                          Alerts
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('alerts')}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#9ca3af] hover:text-white"
+                      >
+                        <span>See all</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {renderAlertsList(4)}
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}
