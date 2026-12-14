@@ -25,9 +25,8 @@ import {
   X,
 } from 'lucide-react';
 import Image from 'next/image';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdBanner } from '@/components/AdBanner';
-import { AdsterraBanner } from '@/components/AdsterraBanner';
 import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { DriverModeHud } from '@/components/DriverModeHud';
@@ -1242,96 +1241,69 @@ export function JamFreeApp() {
     );
   };
 
-  const renderAlertsList = (limit?: number, showAdBetween = false) => {
+  const renderAlertsList = (limit?: number) => {
     const items = limit ? alertCorridors.slice(0, limit) : alertCorridors;
 
     if (items.length === 0) {
       return (
-        <div className="space-y-3">
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-4 text-xs text-[#9ca3af]">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#22c55e]" />
-            <span>All monitored Kampala corridors are currently clear.</span>
-          </div>
-          {showAdBetween && (
-            <div className="md:hidden">
-              <AdsterraBanner
-                key={`${activeTab}-mobile-alerts-empty`}
-                isPro={proStatus.isPro}
-                driverMode={driverAudio.enabled}
-                variant="large"
-                onOpenProModal={() => openProModal('upgrade')}
-              />
-            </div>
-          )}
+        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-4 text-xs text-[#9ca3af]">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-[#22c55e]" />
+          <span>All monitored Kampala corridors are currently clear.</span>
         </div>
       );
     }
 
-    const adInsertIndex = items.length > 1 ? 0 : 0;
-
     return (
       <div className="space-y-2">
-        {items.map((c, idx) => {
+        {items.map((c) => {
           const meta = STATUS_META[c.status];
           const title =
             c.status === 'jammed'
               ? 'Heavy Traffic'
               : c.cause || 'Slow Flow';
           return (
-            <Fragment key={c.id}>
-              <button
-                type="button"
-                onClick={() => handleFocusCorridor(c.id)}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-3 text-left transition hover:border-white/20 hover:bg-[#171c25]"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.iconBgClass}`}
-                  >
-                    <AlertTriangle className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate text-xs font-semibold text-white">
-                        {title}
-                      </p>
-                      {c.cause && c.status === 'jammed' && (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${CAUSE_META[c.cause].pillClass}`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${CAUSE_META[c.cause].dotClass}`}
-                          />
-                          {c.cause}
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-[11px] text-[#9ca3af]">
-                      {c.name} ({c.segment})
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => handleFocusCorridor(c.id)}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#11151c] p-3 text-left transition hover:border-white/20 hover:bg-[#171c25]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.iconBgClass}`}
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="truncate text-xs font-semibold text-white">
+                      {title}
                     </p>
-                    {c.causeReason && (
-                      <p className="truncate text-[10px] text-slate-300/80">
-                        {c.causeReason}
-                      </p>
+                    {c.cause && c.status === 'jammed' && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${CAUSE_META[c.cause].pillClass}`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${CAUSE_META[c.cause].dotClass}`}
+                        />
+                        {c.cause}
+                      </span>
                     )}
                   </div>
+                  <p className="truncate text-[11px] text-[#9ca3af]">
+                    {c.name} ({c.segment})
+                  </p>
+                  {c.causeReason && (
+                    <p className="truncate text-[10px] text-slate-300/80">
+                      {c.causeReason}
+                    </p>
+                  )}
                 </div>
-                <span className="shrink-0 text-[11px] text-[#6b7280]">
-                  {formatRelativeTime(c.updatedAt, nowMs)}
-                </span>
-              </button>
-              {showAdBetween && idx === adInsertIndex && (
-                <div className="py-1 md:hidden">
-                  <AdsterraBanner
-                    key={`${activeTab}-mobile-alerts`}
-                    isPro={proStatus.isPro}
-                    driverMode={driverAudio.enabled}
-                    variant="large"
-                    onOpenProModal={() => openProModal('upgrade')}
-                  />
-                </div>
-              )}
-            </Fragment>
+              </div>
+              <span className="shrink-0 text-[11px] text-[#6b7280]">
+                {formatRelativeTime(c.updatedAt, nowMs)}
+              </span>
+            </button>
           );
         })}
       </div>
@@ -1695,17 +1667,6 @@ export function JamFreeApp() {
         )}
       </div>
 
-      {/* Sponsored Ad (Free users only, mobile < md; desktop uses Left Ad Sidebar) */}
-      <div className="md:hidden">
-        <AdsterraBanner
-          key={`${activeTab}-mobile-ad`}
-          isPro={proStatus.isPro}
-          driverMode={driverAudio.enabled}
-          variant="large"
-          onOpenProModal={() => openProModal('upgrade')}
-        />
-      </div>
-
       {/* App Version Badge & Manual Update Check */}
       <div className="rounded-2xl border border-white/10 bg-[#11151c] px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1740,7 +1701,7 @@ export function JamFreeApp() {
     </div>
   );
 
-  const renderFilterAndList = (compact = false, showAdInFeed = false) => (
+  const renderFilterAndList = (compact = false) => (
     <div className="space-y-2.5">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
@@ -1807,41 +1768,24 @@ export function JamFreeApp() {
         <div className="space-y-2">
           {filteredCorridors.map((corridor, idx) => {
             const distKm = distanceMap.get(corridor.id);
-            const showAdHere =
-              showAdInFeed &&
-              (idx === 3 ||
-                (filteredCorridors.length < 4 &&
-                  idx === filteredCorridors.length - 1));
             return (
-              <Fragment key={corridor.id}>
-                <CorridorCard
-                  corridor={corridor}
-                  corridorMap={corridorMap}
-                  index={idx}
-                  isSelected={corridor.id === selectedId}
-                  distanceLabel={
-                    distKm !== undefined && distKm < 30
-                      ? formatDistance(distKm)
-                      : null
-                  }
-                  isPro={proStatus.isPro}
-                  nowMs={nowMs}
-                  onOpenProModal={() => openProModal('upgrade')}
-                  onSelect={(c) => setSelectedId(c.id)}
-                  onFocusBypass={handleFocusCorridor}
-                />
-                {showAdHere && (
-                  <div className="py-1.5 md:hidden">
-                    <AdsterraBanner
-                      key={`${activeTab}-mobile-ad`}
-                      isPro={proStatus.isPro}
-                      driverMode={driverAudio.enabled}
-                      variant="large"
-                      onOpenProModal={() => openProModal('upgrade')}
-                    />
-                  </div>
-                )}
-              </Fragment>
+              <CorridorCard
+                key={corridor.id}
+                corridor={corridor}
+                corridorMap={corridorMap}
+                index={idx}
+                isSelected={corridor.id === selectedId}
+                distanceLabel={
+                  distKm !== undefined && distKm < 30
+                    ? formatDistance(distKm)
+                    : null
+                }
+                isPro={proStatus.isPro}
+                nowMs={nowMs}
+                onOpenProModal={() => openProModal('upgrade')}
+                onSelect={(c) => setSelectedId(c.id)}
+                onFocusBypass={handleFocusCorridor}
+              />
             );
           })}
         </div>
@@ -2081,29 +2025,6 @@ export function JamFreeApp() {
         )}
 
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {!proStatus.isPro && !driverAudio.enabled && (
-            <aside
-              aria-label="Sponsored advertisements"
-              className="jamfree-scroll hidden w-[340px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-white/10 bg-[#0B101B]/85 p-3 pb-24 backdrop-blur-xl md:flex"
-            >
-              <AdsterraBanner
-                key={`${activeTab}-slot-1`}
-                isPro={proStatus.isPro}
-                driverMode={driverAudio.enabled}
-                variant="large"
-                onOpenProModal={() => openProModal('upgrade')}
-              />
-              <AdsterraBanner
-                key={`${activeTab}-slot-2`}
-                isPro={proStatus.isPro}
-                driverMode={driverAudio.enabled}
-                variant="large"
-                staggerMs={150}
-                onOpenProModal={() => openProModal('upgrade')}
-              />
-            </aside>
-          )}
-
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {activeTab === 'map' && (
           <>
@@ -2147,7 +2068,7 @@ export function JamFreeApp() {
                 )}
               </div>
 
-              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-36">
+              <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-24">
                 <DestinationPlanner
                   destination={destination}
                   analysis={routeAnalysis}
@@ -2173,15 +2094,6 @@ export function JamFreeApp() {
                 />
                 {renderLocationTrafficCard(true)}
                 <RoadsOverview corridors={corridors} compact />
-                <div className="md:hidden">
-                  <AdsterraBanner
-                    key={`${activeTab}-mobile-ad`}
-                    isPro={proStatus.isPro}
-                    driverMode={driverAudio.enabled}
-                    variant="large"
-                    onOpenProModal={() => openProModal('upgrade')}
-                  />
-                </div>
                 {renderFilterAndList(true)}
               </div>
             </div>
@@ -2285,16 +2197,16 @@ export function JamFreeApp() {
         )}
 
         {activeTab === 'roads' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-36">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-24">
             <div className="mx-auto max-w-3xl space-y-3">
               {renderLocationTrafficCard(false)}
-              {renderFilterAndList(false, true)}
+              {renderFilterAndList(false)}
             </div>
           </div>
         )}
 
         {activeTab === 'alerts' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-36">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-24">
             <div className="mx-auto max-w-2xl space-y-4">
               {/* Saved Rush-Hour Routes (Pro) */}
               <SavedRushHourRoutesCard
@@ -2316,22 +2228,13 @@ export function JamFreeApp() {
                   Active Traffic Alerts ({alertCorridors.length})
                 </h2>
               </div>
-              {renderAlertsList(undefined, false)}
-              <div className="md:hidden">
-                <AdsterraBanner
-                  key={`${activeTab}-mobile-ad`}
-                  isPro={proStatus.isPro}
-                  driverMode={driverAudio.enabled}
-                  variant="large"
-                  onOpenProModal={() => openProModal('upgrade')}
-                />
-              </div>
+              {renderAlertsList()}
             </div>
           </div>
         )}
 
         {activeTab === 'settings' && (
-          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-36">
+          <div className="jamfree-scroll min-h-0 flex-1 overflow-y-auto p-4 pb-24">
             {renderSettingsPanel()}
           </div>
         )}

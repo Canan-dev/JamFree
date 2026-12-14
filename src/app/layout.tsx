@@ -60,12 +60,6 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
-        <link
-          rel="preconnect"
-          href="https://bicea.org"
-          crossOrigin="anonymous"
-        />
-        <link rel="dns-prefetch" href="https://bicea.org" />
       </head>
       <body
         style={{ backgroundColor: '#0A0F1C' }}
