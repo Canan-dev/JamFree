@@ -22,6 +22,7 @@ interface DriverModeHudProps {
   locationSummary: LocationTrafficSummary | null;
   routeAnalysis: DestinationRouteAnalysis | null;
   arrivedBanner: { name: string } | null;
+  className?: string;
   onDismissArrival: () => void;
   onSpeakBriefing: () => void;
   onOpenProModal?: () => void;
@@ -35,6 +36,7 @@ export function DriverModeHud({
   locationSummary,
   routeAnalysis,
   arrivedBanner,
+  className = '',
   onDismissArrival,
   onSpeakBriefing,
   onFocusCorridor,
@@ -57,11 +59,13 @@ export function DriverModeHud({
       .slice(0, 2) ?? [];
 
   return (
-    <div className="z-20 shrink-0 space-y-1.5 border-b border-white/10 bg-[#0b0e14]/90 px-2.5 py-1.5 backdrop-blur-xl md:px-4">
+    <div
+      className={`pointer-events-none absolute top-3 left-3 right-3 z-30 space-y-1.5 md:pointer-events-auto md:static md:z-20 md:shrink-0 md:border-b md:border-white/10 md:bg-[#0b0e14]/90 md:px-4 md:py-1.5 md:backdrop-blur-xl ${className}`}
+    >
       {/* Sleek Liquid Glass Arrival Card (Pro automatic arrival <= 45m) */}
       {arrivedBanner && (
         <div
-          className="ios-liquid-glass flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/45 bg-emerald-500/20 px-3.5 py-2 text-white shadow-[0_10px_28px_rgba(16,185,129,0.25)]"
+          className="ios-liquid-glass pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/50 bg-[#0b101b]/85 px-3.5 py-2 text-white shadow-[0_10px_28px_rgba(16,185,129,0.25)]"
           role="status"
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -91,22 +95,22 @@ export function DriverModeHud({
 
       {/* Single Sleek Liquid Glass Driver Mode Row */}
       {driverModeEnabled && (
-        <div className="ios-liquid-glass flex min-h-[44px] items-center justify-between gap-2 rounded-2xl border border-white/15 px-3 py-1.5 text-white shadow-lg">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="ios-liquid-glass pointer-events-auto flex min-h-[44px] items-center justify-between gap-1.5 rounded-2xl border border-white/25 bg-[#0b101b]/78 px-2.5 py-1.5 text-white shadow-lg sm:gap-2 sm:px-3">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             {/* Live Speedometer */}
-            <div className="flex shrink-0 items-baseline gap-1 rounded-xl border border-white/15 bg-[#090b0e]/85 px-2 py-1">
+            <div className="flex shrink-0 items-baseline gap-0.5 rounded-xl border border-white/20 bg-[#090b0e]/85 px-1.5 py-1 sm:gap-1 sm:px-2">
               <Gauge className="mr-0.5 h-3.5 w-3.5 self-center text-[#38bdf8]" />
               <span className="font-mono text-sm font-extrabold tabular-nums leading-none text-white">
                 {speedKmh}
               </span>
-              <span className="text-[10px] font-semibold text-[#9ca3af]">
+              <span className="text-[10px] font-semibold text-[#cbd5e1]">
                 km/h
               </span>
             </div>
 
             {/* Current Road Name + Status Badge + Inline ETA */}
-            <div className="flex min-w-0 items-center gap-1.5 truncate">
-              <span className="truncate text-xs font-bold text-white">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="min-w-0 truncate text-xs font-bold text-white">
                 {nearestCorridor
                   ? nearestCorridor.name
                   : coords
@@ -165,9 +169,9 @@ export function DriverModeHud({
           <button
             type="button"
             onClick={onSpeakBriefing}
-            className="ios-liquid-glass-btn inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20"
+            className="ios-liquid-glass-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25"
           >
-            <Volume2 className="h-3.5 w-3.5 text-[#4ade80]" />
+            <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#4ade80]" />
             <span>Speak</span>
           </button>
         </div>

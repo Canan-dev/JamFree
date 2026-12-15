@@ -1204,7 +1204,9 @@ export default function KampalaMap({
 
       {/* Top-right floating Legend + Fullscreen pills */}
       <div
-        className="absolute right-2.5 top-2.5 z-[400] flex max-w-[calc(100%-20px)] flex-wrap items-center justify-end gap-2"
+        className={`absolute right-2.5 z-[400] flex max-w-[calc(100%-20px)] flex-wrap items-center justify-end gap-2 ${
+          followUser && !isFullscreen ? 'top-16 md:top-2.5' : 'top-2.5'
+        }`}
         style={isFullscreen ? { top: 'calc(env(safe-area-inset-top) + 12px)' } : undefined}
       >
         <div className="ios-liquid-glass pointer-events-none hidden items-center gap-2.5 rounded-full px-3 py-1.5 text-[11px] font-medium text-white sm:flex">

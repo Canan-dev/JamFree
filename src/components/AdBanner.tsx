@@ -77,10 +77,10 @@ export function AdBanner({
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold leading-tight text-white">
-              Upgrade to JamFree Pro
+              JamFree Pro
             </p>
-            <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-400">
-              Rush-hour alerts &amp; ad-free maps
+            <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-300">
+              Live bypass &amp; alerts
             </p>
           </div>
         </button>
@@ -89,7 +89,7 @@ export function AdBanner({
       <button
         type="button"
         onClick={onOpenProModal}
-        className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-[#0A0F1C] shadow-sm transition hover:bg-amber-300 active:scale-95"
+        className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300/70 bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-[#0A0F1C] shadow-sm transition hover:bg-amber-300 active:scale-95"
       >
         <Crown className="h-3.5 w-3.5 shrink-0" />
         <span>Go Pro</span>

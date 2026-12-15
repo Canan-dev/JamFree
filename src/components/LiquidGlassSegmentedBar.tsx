@@ -213,7 +213,7 @@ export function LiquidGlassSegmentedBar<T extends string = string>({
                 fullWidth ? 'flex-1' : ''
               } ${
                 stacked
-                  ? 'min-h-[48px] flex-col gap-1 px-3 py-1.5 text-[10px] font-semibold'
+                  ? 'min-h-[48px] flex-col gap-1 px-2 py-1.5 text-[10px] font-semibold sm:px-3'
                   : size === 'sm'
                     ? 'min-h-[32px] gap-1.5 px-3 py-1 text-[10px]'
                     : 'min-h-[36px] gap-1.5 px-3.5 py-1.5 text-[11px]'

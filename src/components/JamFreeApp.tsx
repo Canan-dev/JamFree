@@ -1706,8 +1706,8 @@ export function JamFreeApp() {
               Installed build on this device
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22c55e]/35 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#22c55e]/40 bg-[#16a34a]/15 px-3 py-1 text-xs font-semibold text-[#4ade80]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
               JamFree v{installedVersion}
             </span>
@@ -1715,10 +1715,10 @@ export function JamFreeApp() {
               type="button"
               onClick={() => void checkForUpdates()}
               disabled={checkingUpdate || updating}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-3 py-1 text-xs font-semibold text-[#7dd3fc] transition hover:bg-[#38bdf8]/25 active:scale-95 disabled:opacity-60"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#38bdf8]/50 bg-[#38bdf8]/15 px-3 py-1.5 text-xs font-semibold text-[#7dd3fc] transition hover:bg-[#38bdf8]/25 active:scale-95 disabled:opacity-60"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`}
               />
               <span>{checkingUpdate ? 'Checking…' : 'Check for Updates'}</span>
             </button>
@@ -1844,7 +1844,7 @@ export function JamFreeApp() {
             <h1 className="truncate text-sm font-bold leading-tight tracking-tight text-white opacity-100 sm:text-base">
               Jam<span className="text-[#22c55e]">Free</span>
             </h1>
-            <p className="truncate text-[10px] text-slate-200 opacity-100 sm:text-[11px]">
+            <p className="whitespace-nowrap text-[11px] leading-tight text-slate-200 opacity-100">
               Kampala Live Traffic
             </p>
           </div>
@@ -1871,7 +1871,7 @@ export function JamFreeApp() {
         </div>
 
         {/* Right Controls: Live clock, Driver Mode, Refresh */}
-        <div className="relative z-30 flex shrink-0 flex-nowrap items-center gap-1.5 opacity-100 sm:gap-2">
+        <div className="relative z-30 flex shrink-0 flex-nowrap items-center gap-1 opacity-100 sm:gap-2">
           <div className="hidden items-center gap-1.5 px-2 text-xs text-slate-300 opacity-100 xl:flex">
             <span className="h-2 w-2 rounded-full bg-[#22c55e]" />
             <span className="font-medium text-white">Live</span>
@@ -1886,10 +1886,10 @@ export function JamFreeApp() {
               proStatus.isPro ? 'JamFree Pro active' : 'Upgrade to JamFree Pro'
             }
             {...glassHandlers}
-            className={`relative z-30 flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-bold opacity-100 shadow-sm transition sm:min-h-[38px] sm:px-3 ${
+            className={`relative z-30 flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-bold opacity-100 shadow-sm transition sm:min-h-[38px] sm:px-3 ${
               proStatus.isPro
-                ? 'border-amber-400/60 bg-amber-500/25 text-amber-300'
-                : 'border-amber-400/50 bg-amber-400/20 text-amber-300 hover:bg-amber-400/30'
+                ? 'border-amber-400/70 bg-amber-500/25 text-amber-200'
+                : 'border-amber-400/60 bg-amber-400/20 text-amber-200 hover:bg-amber-400/30'
             }`}
           >
             <Crown className="relative z-20 h-3.5 w-3.5 shrink-0 opacity-100" />
@@ -1905,16 +1905,16 @@ export function JamFreeApp() {
             disabled={!driverAudio.supported}
             aria-pressed={driverAudio.enabled}
             {...glassHandlers}
-            className={`relative z-30 flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold opacity-100 shadow-sm transition sm:min-h-[38px] sm:px-3.5 ${
+            className={`relative z-30 flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-semibold opacity-100 shadow-sm transition sm:min-h-[38px] sm:px-3.5 ${
               driverAudio.enabled
-                ? 'border-[#22c55e]/70 bg-[#22c55e] text-[#090b0e]'
-                : 'border-white/20 bg-[#171c25] text-white hover:border-white/35'
+                ? 'border-[#22c55e]/80 bg-[#22c55e] text-[#090b0e]'
+                : 'border-white/25 bg-[#171c25] text-white hover:border-white/40'
             }`}
           >
             {driverAudio.enabled ? (
-              <Volume2 className="relative z-20 h-4 w-4 opacity-100" />
+              <Volume2 className="relative z-20 h-4 w-4 shrink-0 opacity-100" />
             ) : (
-              <VolumeX className="relative z-20 h-4 w-4 opacity-100" />
+              <VolumeX className="relative z-20 h-4 w-4 shrink-0 opacity-100" />
             )}
             <span className="relative z-20 hidden opacity-100 sm:inline">
               Driver Mode
@@ -1927,7 +1927,7 @@ export function JamFreeApp() {
             onClick={() => fetchCorridors(true)}
             aria-label="Refresh traffic status"
             {...glassHandlers}
-            className="relative z-30 flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-full border border-white/20 bg-[#171c25] text-white opacity-100 shadow-sm transition hover:border-white/35 sm:min-h-[38px] sm:min-w-[38px]"
+            className="relative z-30 flex min-h-[34px] min-w-[34px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-[#171c25] text-white opacity-100 shadow-sm transition hover:border-white/40 sm:min-h-[38px] sm:min-w-[38px]"
           >
             <RefreshCw
               className={`relative z-20 h-4 w-4 opacity-100 ${refreshing ? 'animate-spin text-[#22c55e]' : ''}`}
@@ -2047,6 +2047,7 @@ export function JamFreeApp() {
             locationSummary={locationSummary}
             routeAnalysis={routeAnalysis}
             arrivedBanner={arrivedBanner}
+            className={activeTab !== 'map' ? 'hidden md:block' : ''}
             onDismissArrival={() => setArrivedBanner(null)}
             onSpeakBriefing={driverAudio.speakBriefing}
             onOpenProModal={() => openProModal('upgrade')}
@@ -2062,8 +2063,10 @@ export function JamFreeApp() {
             <div className="flex min-h-0 flex-1 flex-col lg:hidden">
               <div
                 className={
-                  driverAudio.enabled && !driverDrawerOpen
-                    ? 'min-h-0 w-full flex-1 border-b border-white/10'
+                  driverAudio.enabled
+                    ? driverDrawerOpen
+                      ? 'min-h-0 w-full flex-1 border-b border-white/10 md:h-[38dvh] md:min-h-[220px] md:flex-none md:shrink-0'
+                      : 'min-h-0 w-full flex-1 border-b border-white/10'
                     : 'h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10'
                 }
               >
@@ -2105,18 +2108,22 @@ export function JamFreeApp() {
               </div>
 
               {driverAudio.enabled && (
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0b0e14]/95 px-3 py-2 backdrop-blur-xl">
+                <div
+                  className={`${
+                    driverDrawerOpen ? 'hidden md:flex' : 'flex'
+                  } shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0b0e14]/95 px-3 py-2 backdrop-blur-xl`}
+                >
                   <p className="min-w-0 flex-1 truncate text-xs text-[#d1d5db]">
                     {routeAnalysis && !routeAnalysis.arrived
-                      ? `Where are you going? • Going to ${routeAnalysis.destination.name} • ${formatEtaDuration(routeAnalysis.etaMinutes)} (${formatRemainingDistance(routeAnalysis.roadDistanceKm)}) • ${
+                      ? `Going to ${routeAnalysis.destination.name} • ${formatEtaDuration(routeAnalysis.etaMinutes)} (${formatRemainingDistance(routeAnalysis.roadDistanceKm)}) • ${
                           locationSummary?.nearest.corridor
                             ? STATUS_META[locationSummary.nearest.corridor.status].label
                             : 'Clear'
                         }`
-                      : `Where are you going? • ${
+                      : `${
                           locationSummary?.nearest.corridor
                             ? `${locationSummary.nearest.corridor.name} • ${STATUS_META[locationSummary.nearest.corridor.status].label}`
-                            : 'Clear'
+                            : 'Kampala Live Traffic • Clear'
                         }`}
                   </p>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -2126,7 +2133,7 @@ export function JamFreeApp() {
                       onChange={(e) =>
                         setDirectionFilter(e.target.value as DirectionFilter)
                       }
-                      className="rounded-xl border border-white/15 bg-[#11151c] px-2 py-1.5 text-[11px] font-medium text-white focus:border-[#22c55e]/60 focus:outline-none"
+                      className="rounded-xl border border-white/20 bg-[#11151c] px-2 py-1.5 text-[11px] font-medium text-white focus:border-[#22c55e]/60 focus:outline-none"
                     >
                       <option value="all">All Roads</option>
                       <option value="inbound">Inbound to CBD</option>
@@ -2135,7 +2142,7 @@ export function JamFreeApp() {
                     <button
                       type="button"
                       onClick={() => setDriverDrawerOpen((prev) => !prev)}
-                      className="shrink-0 rounded-xl bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-[#090b0e] transition hover:bg-amber-300 active:scale-95"
+                      className="shrink-0 whitespace-nowrap rounded-xl border border-amber-300/70 bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-[#090b0e] shadow-sm transition hover:bg-amber-300 active:scale-95"
                     >
                       {driverDrawerOpen
                         ? 'Hide Roads & Alerts ▼'
@@ -2146,7 +2153,27 @@ export function JamFreeApp() {
               )}
 
               {(!driverAudio.enabled || driverDrawerOpen) && (
-                <div className="jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-24 transition-all duration-200">
+                <div
+                  className={
+                    driverAudio.enabled && driverDrawerOpen
+                      ? 'jamfree-scroll ios-liquid-glass fixed inset-x-3 bottom-[84px] z-40 max-h-[62vh] space-y-3 overflow-y-auto rounded-3xl border border-white/25 bg-[#0b101b]/95 p-3 shadow-[0_20px_50px_rgba(0,0,0,0.7)] backdrop-blur-2xl transition-all duration-200 md:static md:inset-auto md:bottom-auto md:z-auto md:min-h-0 md:max-h-none md:flex-1 md:rounded-none md:border-0 md:bg-transparent md:px-3 md:pt-3 md:pb-24 md:shadow-none md:backdrop-blur-none'
+                      : 'jamfree-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pt-3 pb-24 transition-all duration-200'
+                  }
+                >
+                  {driverAudio.enabled && driverDrawerOpen && (
+                    <div className="sticky top-0 z-10 -mx-3 -mt-3 mb-1 flex items-center justify-between gap-2 border-b border-white/15 bg-[#0b101b]/95 px-3 py-2.5 backdrop-blur-xl md:hidden">
+                      <span className="text-xs font-bold text-white">
+                        Roads &amp; Alerts
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDriverDrawerOpen(false)}
+                        className="shrink-0 whitespace-nowrap rounded-xl border border-amber-300/70 bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-[#090b0e] shadow-sm transition hover:bg-amber-300 active:scale-95"
+                      >
+                        Hide Roads &amp; Alerts ▼
+                      </button>
+                    </div>
+                  )}
                   <DestinationPlanner
                     destination={destination}
                     analysis={routeAnalysis}
