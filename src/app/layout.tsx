@@ -16,9 +16,30 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'JamFree – Live Road Traffic & Bypasses',
+  metadataBase: new URL('https://jamfree.vercel.app'),
+  title: 'JamFree — Live Kampala Traffic Map, Jam Alerts & Clear Bypass Routes',
   description:
-    'Real-time Kampala road traffic status, smart decision-point bypasses, 1-tap commuter reporting, and hands-free Driver Mode.',
+    'Check live Kampala traffic jams, clear bypass roads, and real-time travel times across Entebbe Rd, Jinja Rd, Northern Bypass, Bombo Rd, and Rubaga. Install JamFree on Android & iPhone.',
+  keywords: [
+    'JamFree',
+    'Kampala traffic',
+    'live traffic Kampala',
+    'Uganda traffic map',
+    'Kampala bypass routes',
+    'Entebbe road traffic',
+    'Northern bypass traffic',
+  ],
+  alternates: {
+    canonical: 'https://jamfree.vercel.app',
+  },
+  openGraph: {
+    title: 'JamFree — Live Kampala Traffic Map, Jam Alerts & Clear Bypass Routes',
+    description:
+      'Check live Kampala traffic jams, clear bypass roads, and real-time travel times across Entebbe Rd, Jinja Rd, Northern Bypass, Bombo Rd, and Rubaga. Install JamFree on Android & iPhone.',
+    url: 'https://jamfree.vercel.app',
+    siteName: 'JamFree',
+    type: 'website',
+  },
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
