@@ -221,6 +221,38 @@ function buildDestinationGeoJson(
   };
 }
 
+function buildRouteStartGeoJson(
+  destination: MapDestination | null | undefined,
+  routeOrigin: { lat: number; lng: number } | null | undefined,
+  routeCoordinates?: [number, number][] | null
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  if (!destination) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  const normalized = normalizeRouteCoords(routeCoordinates);
+  const startCoord: [number, number] | null = routeOrigin
+    ? [routeOrigin.lng, routeOrigin.lat]
+    : normalized.length >= 2
+      ? normalized[0]
+      : null;
+  if (!startCoord) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'Point',
+          coordinates: startCoord,
+        },
+      },
+    ],
+  };
+}
+
 export default function KampalaMap({
   corridors,
   selectedCorridorId,
@@ -246,6 +278,7 @@ export default function KampalaMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapLoadedRef = useRef(false);
+  const [mapLoaded, setMapLoaded] = useState(false);
   const shouldCenterOnUserRef = useRef(true);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -287,6 +320,154 @@ export default function KampalaMap({
   const updateFollowingUser = useCallback((next: boolean) => {
     isFollowingUserRef.current = next;
     setIsFollowingUser(next);
+  }, []);
+
+  const ensureRouteSourcesAndLayers = useCallback((map: maplibregl.Map) => {
+    if (!map.getSource('jamfree-alt-routes')) {
+      map.addSource('jamfree-alt-routes', {
+        type: 'geojson',
+        data: buildAltRoutesGeoJson(alternativeRoutesRef.current),
+      });
+    }
+
+    if (!map.getLayer('jamfree-alt-routes-line')) {
+      map.addLayer({
+        id: 'jamfree-alt-routes-line',
+        type: 'line',
+        source: 'jamfree-alt-routes',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#94a3b8',
+          'line-width': 3.5,
+          'line-opacity': 0.55,
+          'line-dasharray': [2, 1.5],
+        },
+      });
+    }
+
+    if (!map.getSource('jamfree-route')) {
+      map.addSource('jamfree-route', {
+        type: 'geojson',
+        data: buildRouteGeoJson(routeCoordinatesRef.current),
+      });
+    }
+
+    if (!map.getLayer('jamfree-route-casing')) {
+      map.addLayer({
+        id: 'jamfree-route-casing',
+        type: 'line',
+        source: 'jamfree-route',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#1E3A8A',
+          'line-width': 9,
+          'line-opacity': 0.9,
+        },
+      });
+    }
+
+    if (!map.getLayer('jamfree-route-line')) {
+      map.addLayer({
+        id: 'jamfree-route-line',
+        type: 'line',
+        source: 'jamfree-route',
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#3B82F6',
+          'line-width': 6,
+          'line-opacity': 1,
+        },
+      });
+    }
+
+    if (!map.getSource('jamfree-route-start')) {
+      map.addSource('jamfree-route-start', {
+        type: 'geojson',
+        data: buildRouteStartGeoJson(
+          destinationRef.current,
+          routeOriginRef.current,
+          routeCoordinatesRef.current
+        ),
+      });
+    }
+
+    if (!map.getLayer('jamfree-route-start-pin')) {
+      map.addLayer({
+        id: 'jamfree-route-start-pin',
+        type: 'circle',
+        source: 'jamfree-route-start',
+        paint: {
+          'circle-radius': 6.5,
+          'circle-color': '#22c55e',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+    }
+
+    if (!map.getSource('jamfree-destination')) {
+      map.addSource('jamfree-destination', {
+        type: 'geojson',
+        data: buildDestinationGeoJson(destinationRef.current),
+      });
+    }
+
+    if (!map.getLayer('jamfree-destination-halo')) {
+      map.addLayer({
+        id: 'jamfree-destination-halo',
+        type: 'circle',
+        source: 'jamfree-destination',
+        paint: {
+          'circle-radius': 15,
+          'circle-color': '#f43f5e',
+          'circle-opacity': 0.25,
+        },
+      });
+    }
+
+    if (!map.getLayer('jamfree-destination-pin')) {
+      map.addLayer({
+        id: 'jamfree-destination-pin',
+        type: 'circle',
+        source: 'jamfree-destination',
+        paint: {
+          'circle-radius': 7.5,
+          'circle-color': '#f43f5e',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+    }
+
+    if (!map.getLayer('jamfree-destination-label')) {
+      map.addLayer({
+        id: 'jamfree-destination-label',
+        type: 'symbol',
+        source: 'jamfree-destination',
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 12,
+          'text-font': ['Noto Sans Bold'],
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+          'text-allow-overlap': true,
+        },
+        paint: {
+          'text-color': '#ffffff',
+          'text-halo-color': 'rgba(9, 11, 14, 0.95)',
+          'text-halo-width': 1.5,
+        },
+      });
+    }
   }, []);
   const onSelectRef = useRef(onSelectCorridor);
   const pickingLocationRef = useRef(pickingLocation);
@@ -395,6 +576,7 @@ export default function KampalaMap({
     map.on('style.load', () => {
       if (mapLoadedRef.current) return;
       mapLoadedRef.current = true;
+      setMapLoaded(true);
 
       // Find first road/transportation layer so satellite imagery sits UNDER roads & labels
       const style = map.getStyle();
@@ -598,108 +780,7 @@ export default function KampalaMap({
         data: buildUserGeoJson(userLocationRef.current),
       });
 
-      map.addSource('jamfree-alt-routes', {
-        type: 'geojson',
-        data: buildAltRoutesGeoJson(alternativeRoutesRef.current),
-      });
-
-      map.addLayer({
-        id: 'jamfree-alt-routes-line',
-        type: 'line',
-        source: 'jamfree-alt-routes',
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round',
-        },
-        paint: {
-          'line-color': '#94a3b8',
-          'line-width': 3.5,
-          'line-opacity': 0.55,
-          'line-dasharray': [2, 1.5],
-        },
-      });
-
-      map.addSource('jamfree-route', {
-        type: 'geojson',
-        data: buildRouteGeoJson(routeCoordinatesRef.current),
-      });
-
-      map.addLayer({
-        id: 'jamfree-route-casing',
-        type: 'line',
-        source: 'jamfree-route',
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round',
-        },
-        paint: {
-          'line-color': '#0040DD',
-          'line-width': 9,
-          'line-opacity': 0.95,
-        },
-      });
-
-      map.addLayer({
-        id: 'jamfree-route-line',
-        type: 'line',
-        source: 'jamfree-route',
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round',
-        },
-        paint: {
-          'line-color': '#0A84FF',
-          'line-width': 5.5,
-          'line-opacity': 1,
-        },
-      });
-
-      map.addSource('jamfree-destination', {
-        type: 'geojson',
-        data: buildDestinationGeoJson(destinationRef.current),
-      });
-
-      map.addLayer({
-        id: 'jamfree-destination-halo',
-        type: 'circle',
-        source: 'jamfree-destination',
-        paint: {
-          'circle-radius': 15,
-          'circle-color': '#f43f5e',
-          'circle-opacity': 0.25,
-        },
-      });
-
-      map.addLayer({
-        id: 'jamfree-destination-pin',
-        type: 'circle',
-        source: 'jamfree-destination',
-        paint: {
-          'circle-radius': 7.5,
-          'circle-color': '#f43f5e',
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
-      });
-
-      map.addLayer({
-        id: 'jamfree-destination-label',
-        type: 'symbol',
-        source: 'jamfree-destination',
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-size': 12,
-          'text-font': ['Noto Sans Bold'],
-          'text-offset': [0, 1.3],
-          'text-anchor': 'top',
-          'text-allow-overlap': true,
-        },
-        paint: {
-          'text-color': '#ffffff',
-          'text-halo-color': 'rgba(9, 11, 14, 0.95)',
-          'text-halo-width': 1.5,
-        },
-      });
+      ensureRouteSourcesAndLayers(map);
 
       // Live iOS Maps-style Blue User Location Marker (pulsing halo + heading cone + crisp white ring)
       if (!userMarkerRef.current) {
@@ -806,16 +887,22 @@ export default function KampalaMap({
       }
     });
 
+    map.on('styledata', () => {
+      if (!mapLoadedRef.current || !map.isStyleLoaded()) return;
+      ensureRouteSourcesAndLayers(map);
+    });
+
     mapRef.current = map;
 
     return () => {
       mapLoadedRef.current = false;
+      setMapLoaded(false);
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
     };
-  }, [updateFollowingUser]);
+  }, [ensureRouteSourcesAndLayers, updateFollowingUser]);
 
   // Update corridor GeoJSON whenever status or selection changes
   useEffect(() => {
@@ -955,14 +1042,19 @@ export default function KampalaMap({
     }
   }, [userLocation]);
 
-  // Update destination pin and route line
+  // Update destination pin, start pin, and route line
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
+    ensureRouteSourcesAndLayers(map);
+
     const altRouteSrc = map.getSource('jamfree-alt-routes') as
       | maplibregl.GeoJSONSource
       | undefined;
     const routeSrc = map.getSource('jamfree-route') as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    const routeStartSrc = map.getSource('jamfree-route-start') as
       | maplibregl.GeoJSONSource
       | undefined;
     const destSrc = map.getSource('jamfree-destination') as
@@ -970,6 +1062,9 @@ export default function KampalaMap({
       | undefined;
     altRouteSrc?.setData(buildAltRoutesGeoJson(alternativeRoutes));
     routeSrc?.setData(buildRouteGeoJson(routeCoordinates));
+    routeStartSrc?.setData(
+      buildRouteStartGeoJson(destination, routeOrigin, routeCoordinates)
+    );
     destSrc?.setData(buildDestinationGeoJson(destination));
 
     // Keep route and destination pins strictly at the highest z-index above satellite, labels & traffic
@@ -977,6 +1072,7 @@ export default function KampalaMap({
       'jamfree-alt-routes-line',
       'jamfree-route-casing',
       'jamfree-route-line',
+      'jamfree-route-start-pin',
       'jamfree-destination-halo',
       'jamfree-destination-pin',
       'jamfree-destination-label',
@@ -1018,7 +1114,11 @@ export default function KampalaMap({
           bounds.extend([routeOrigin.lng, routeOrigin.lat]);
         }
         bounds.extend([destination.lng, destination.lat]);
-        map.fitBounds(bounds, { padding: 56, maxZoom: 15.2, duration: 650 });
+        map.fitBounds(bounds, {
+          padding: { top: 72, bottom: 56, left: 48, right: 56 },
+          maxZoom: 15.2,
+          duration: 650,
+        });
       }
       return;
     }
@@ -1033,7 +1133,11 @@ export default function KampalaMap({
           [destination.lng, destination.lat]
         );
         bounds.extend([destination.lng, destination.lat]);
-        map.fitBounds(bounds, { padding: 56, maxZoom: 14.8, duration: 600 });
+        map.fitBounds(bounds, {
+          padding: { top: 72, bottom: 56, left: 48, right: 56 },
+          maxZoom: 14.8,
+          duration: 600,
+        });
       } else {
         map.flyTo({
           center: [destination.lng, destination.lat],
@@ -1042,7 +1146,16 @@ export default function KampalaMap({
         });
       }
     }
-  }, [destination, routeOrigin, routeCoordinates, alternativeRoutes, updateFollowingUser]);
+  }, [
+    destination,
+    routeOrigin,
+    routeCoordinates,
+    alternativeRoutes,
+    followUser,
+    mapLoaded,
+    ensureRouteSourcesAndLayers,
+    updateFollowingUser,
+  ]);
 
   // Enable auto-follow when Driver Mode turns on
   useEffect(() => {
