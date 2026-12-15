@@ -60,7 +60,7 @@ export function DriverModeHud({
 
   return (
     <div
-      className={`pointer-events-none absolute top-3 left-3 right-3 z-30 space-y-1.5 ${className}`}
+      className={`pointer-events-none absolute top-3 left-3 right-3 md:right-[235px] z-30 space-y-1.5 ${className}`}
     >
       {/* Sleek Liquid Glass Arrival Card (Pro automatic arrival <= 45m) */}
       {arrivedBanner && (
