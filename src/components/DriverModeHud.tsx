@@ -60,7 +60,7 @@ export function DriverModeHud({
 
   return (
     <div
-      className={`pointer-events-none absolute top-3 left-3 right-3 z-30 space-y-1.5 md:pointer-events-auto md:static md:z-20 md:shrink-0 md:border-b md:border-white/10 md:bg-[#0b0e14]/90 md:px-4 md:py-1.5 md:backdrop-blur-xl ${className}`}
+      className={`pointer-events-none absolute top-3 left-3 right-3 z-30 space-y-1.5 ${className}`}
     >
       {/* Sleek Liquid Glass Arrival Card (Pro automatic arrival <= 45m) */}
       {arrivedBanner && (
@@ -95,7 +95,7 @@ export function DriverModeHud({
 
       {/* Single Sleek Liquid Glass Driver Mode Row */}
       {driverModeEnabled && (
-        <div className="ios-liquid-glass pointer-events-auto flex min-h-[44px] items-center justify-between gap-1.5 rounded-2xl border border-white/25 bg-[#0b101b]/78 px-2.5 py-1.5 text-white shadow-lg sm:gap-2 sm:px-3">
+        <div className="ios-liquid-glass pointer-events-auto flex min-h-[44px] items-center justify-between gap-1.5 rounded-2xl border border-white/15 bg-[#0B101B]/85 px-2.5 py-1.5 text-white shadow-lg backdrop-blur-xl sm:gap-2 sm:px-3">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             {/* Live Speedometer */}
             <div className="flex shrink-0 items-baseline gap-0.5 rounded-xl border border-white/20 bg-[#090b0e]/85 px-1.5 py-1 sm:gap-1 sm:px-2">

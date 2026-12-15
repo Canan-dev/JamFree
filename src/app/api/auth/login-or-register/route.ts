@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { formatE164Phone } from '@/lib/phone';
+import { formatE164Phone, normalizeUgandanPhone } from '@/lib/phone';
 import {
   clearAuthFailures,
   ensureOwnerProInRedis,
@@ -46,7 +46,8 @@ export async function POST(req: NextRequest) {
   const rawPin = typeof parsed.data.pin === 'string' ? parsed.data.pin : '';
   const mode = parsed.data.mode === 'login' ? 'login' : 'auto';
 
-  const phone = formatE164Phone(dialCode, rawPhone);
+  const phone =
+    normalizeUgandanPhone(rawPhone) || formatE164Phone(dialCode, rawPhone);
   if (!phone) {
     return NextResponse.json(
       { error: 'Enter a valid phone number (e.g. 0768 939 806).' },
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
   if (await isAuthRateLimited(phone, ip)) {
     return NextResponse.json(
-      { error: 'Too many failed PIN attempts. Please wait 15 minutes or use your Recovery Code.' },
+      { error: 'Too many failed attempts. Try again in 15 minutes.' },
       { status: 429 }
     );
   }
@@ -81,8 +82,10 @@ export async function POST(req: NextRequest) {
       isOwner &&
       isValidPin(envOwnerPin) &&
       verifyPlaintextPinConstantTime(trimmedPin, envOwnerPin);
+    const needsInitialOwnerPinSet =
+      isOwner && !existing.pinHash && !isValidPin(envOwnerPin);
 
-    if (!hashValid && !envPinValid) {
+    if (!hashValid && !envPinValid && !needsInitialOwnerPinSet) {
       await recordAuthFailure(phone, ip);
       return NextResponse.json(
         { error: 'Incorrect PIN for this phone number.' },
@@ -94,7 +97,7 @@ export async function POST(req: NextRequest) {
     if (isOwner) {
       const updatedOwner: ProUserRecord = {
         ...existing,
-        ...(envPinValid && !hashValid
+        ...((envPinValid && !hashValid) || needsInitialOwnerPinSet
           ? { pinHash: await hashSecret(trimmedPin) }
           : {}),
         proExpiresAt: OWNER_PRO_EXPIRES_AT,
