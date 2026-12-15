@@ -33,12 +33,27 @@ export const metadata: Metadata = {
     canonical: 'https://jamfree.vercel.app',
   },
   openGraph: {
-    title: 'JamFree — Live Kampala Traffic Map, Jam Alerts & Clear Bypass Routes',
+    title: 'JamFree — Live Kampala Traffic Map & Clear Bypass Routes',
     description:
-      'Check live Kampala traffic jams, clear bypass roads, and real-time travel times across Entebbe Rd, Jinja Rd, Northern Bypass, Bombo Rd, and Rubaga. Install JamFree on Android & iPhone.',
-    url: 'https://jamfree.vercel.app',
+      'Check live Kampala traffic jams, clear bypass roads, and travel times before you move.',
+    url: 'https://jamfree.vercel.app/',
     siteName: 'JamFree',
     type: 'website',
+    images: [
+      {
+        url: 'https://jamfree.vercel.app/logo.png',
+        width: 512,
+        height: 512,
+        alt: 'JamFree Kampala Live Traffic',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'JamFree — Live Kampala Traffic Map',
+    description:
+      'Check live Kampala traffic jams & clear bypass routes before you move.',
+    images: ['https://jamfree.vercel.app/logo.png'],
   },
   manifest: '/manifest.json',
   appleWebApp: {
