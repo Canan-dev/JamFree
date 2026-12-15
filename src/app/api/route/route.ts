@@ -57,16 +57,18 @@ function buildInterpolatedPath(
 }
 
 export async function GET(req: NextRequest) {
-  const startLat = Number.parseFloat(
+  const rawStartLat = Number.parseFloat(
     req.nextUrl.searchParams.get('startLat') ??
       req.nextUrl.searchParams.get('fromLat') ??
       ''
   );
-  const startLng = Number.parseFloat(
+  const rawStartLng = Number.parseFloat(
     req.nextUrl.searchParams.get('startLng') ??
       req.nextUrl.searchParams.get('fromLng') ??
       ''
   );
+  const startLat = isValidLatitude(rawStartLat) ? rawStartLat : 0.3136;
+  const startLng = isValidLongitude(rawStartLng) ? rawStartLng : 32.5811;
   const endLat = Number.parseFloat(
     req.nextUrl.searchParams.get('endLat') ??
       req.nextUrl.searchParams.get('toLat') ??
@@ -78,13 +80,8 @@ export async function GET(req: NextRequest) {
       ''
   );
 
-  if (
-    !isValidLatitude(startLat) ||
-    !isValidLongitude(startLng) ||
-    !isValidLatitude(endLat) ||
-    !isValidLongitude(endLng)
-  ) {
-    return NextResponse.json({ error: 'Invalid coordinates' }, { status: 400 });
+  if (!isValidLatitude(endLat) || !isValidLongitude(endLng)) {
+    return NextResponse.json({ error: 'Invalid destination coordinates' }, { status: 400 });
   }
 
   const cacheKey = `${startLat.toFixed(4)},${startLng.toFixed(4)}->${endLat.toFixed(4)},${endLng.toFixed(4)}`;
@@ -101,13 +98,13 @@ export async function GET(req: NextRequest) {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), 4500);
     const url = `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&geometries=geojson&alternatives=true`;
 
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'JamFreePWA/1.0 (Kampala Traffic Assistant)',
+        'User-Agent': 'JamFree-Kampala/1.0',
         Accept: 'application/json',
       },
     });

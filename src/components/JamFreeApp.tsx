@@ -686,8 +686,8 @@ export function JamFreeApp() {
       return;
     }
 
-    const originLat = location.coords?.lat ?? 0.3476;
-    const originLng = location.coords?.lng ?? 32.5825;
+    const originLat = location.coords?.lat ?? 0.3136;
+    const originLng = location.coords?.lng ?? 32.5811;
     const prev = lastFetchedRouteRef.current;
 
     if (
@@ -826,7 +826,7 @@ export function JamFreeApp() {
     }
     const origin = location.coords
       ? { lat: location.coords.lat, lng: location.coords.lng }
-      : { lat: 0.3476, lng: 32.5825 };
+      : { lat: 0.3136, lng: 32.5811 };
     return trimRouteToOrigin(routeState.coords, origin);
   }, [destination, routeState, location.coords]);
 
@@ -2053,7 +2053,7 @@ export function JamFreeApp() {
                     destination={destination}
                     routeOrigin={
                       routeAnalysis?.origin ??
-                      location.coords ?? { lat: 0.3476, lng: 32.5825 }
+                      location.coords ?? { lat: 0.3136, lng: 32.5811 }
                     }
                     routeCoordinates={liveRouteCoordinates}
                     alternativeRoutes={
@@ -2137,7 +2137,7 @@ export function JamFreeApp() {
                     destination={destination}
                     routeOrigin={
                       routeAnalysis?.origin ??
-                      location.coords ?? { lat: 0.3476, lng: 32.5825 }
+                      location.coords ?? { lat: 0.3136, lng: 32.5811 }
                     }
                     routeCoordinates={liveRouteCoordinates}
                     alternativeRoutes={

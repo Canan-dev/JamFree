@@ -365,9 +365,9 @@ export default function KampalaMap({
           'line-cap': 'round',
         },
         paint: {
-          'line-color': '#1E3A8A',
+          'line-color': '#0F172A',
           'line-width': 9,
-          'line-opacity': 0.9,
+          'line-opacity': 0.95,
         },
       });
     }
@@ -384,7 +384,7 @@ export default function KampalaMap({
         paint: {
           'line-color': '#3B82F6',
           'line-width': 6,
-          'line-opacity': 1,
+          'line-opacity': 0.95,
         },
       });
     }
@@ -1115,7 +1115,7 @@ export default function KampalaMap({
         }
         bounds.extend([destination.lng, destination.lat]);
         map.fitBounds(bounds, {
-          padding: { top: 72, bottom: 56, left: 48, right: 56 },
+          padding: 60,
           maxZoom: 15.2,
           duration: 650,
         });
@@ -1134,7 +1134,7 @@ export default function KampalaMap({
         );
         bounds.extend([destination.lng, destination.lat]);
         map.fitBounds(bounds, {
-          padding: { top: 72, bottom: 56, left: 48, right: 56 },
+          padding: 60,
           maxZoom: 14.8,
           duration: 600,
         });
