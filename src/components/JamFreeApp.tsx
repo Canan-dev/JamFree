@@ -39,6 +39,7 @@ import { useDriverAudio, VoiceSpeed } from '@/hooks/useDriverAudio';
 import { usePwaUpdate } from '@/hooks/usePwaUpdate';
 import { KAMPALA_DEMO_SPOTS, useUserLocation } from '@/hooks/useUserLocation';
 import { useWakeLock } from '@/hooks/useWakeLock';
+import { isInAppBrowser, isStandalonePwa } from '@/lib/in-app-browser';
 import {
   analyzeLocationTraffic,
   distanceToCorridorKm,
@@ -164,6 +165,7 @@ export function JamFreeApp() {
   const [pickingLocation, setPickingLocation] = useState(false);
   const [destination, setDestination] = useState<DestinationPlace | null>(null);
   const [showIosInstallBanner, setShowIosInstallBanner] = useState(false);
+  const [showInAppBrowserBanner, setShowInAppBrowserBanner] = useState(false);
   const [pushStatus, setPushStatus] = useState<
     'idle' | 'subscribing' | 'enabled' | 'denied' | 'unsupported' | 'error'
   >('idle');
@@ -277,6 +279,32 @@ export function JamFreeApp() {
     setShowIosInstallBanner(false);
     try {
       window.localStorage.setItem('jamfree_ios_install_dismissed_v1', '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Detect embedded social in-app browsers (Instagram, TikTok, Facebook) when not running as PWA
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!isInAppBrowser() || isStandalonePwa()) return;
+    try {
+      if (
+        window.sessionStorage.getItem('jamfree_inapp_banner_dismissed_v1') === '1'
+      ) {
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    const timer = window.setTimeout(() => setShowInAppBrowserBanner(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const dismissInAppBrowserBanner = useCallback(() => {
+    setShowInAppBrowserBanner(false);
+    try {
+      window.sessionStorage.setItem('jamfree_inapp_banner_dismissed_v1', '1');
     } catch {
       // ignore
     }
@@ -2014,6 +2042,29 @@ export function JamFreeApp() {
                 </button>
               </div>
             </motion.div>
+          </div>
+        )}
+        {showInAppBrowserBanner && (
+          <div className="z-20 flex shrink-0 justify-center px-3 pt-2 md:px-5">
+            <div className="liquid-glass-pill flex max-w-full items-center gap-2 bg-[#0d121d]/90 px-3 py-1.5 text-[11px] text-slate-200 shadow-lg">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+              <p className="leading-snug">
+                Opened in Instagram/TikTok • Tap{' '}
+                <span className="font-semibold text-white">⋮</span> -&gt;{' '}
+                <span className="font-semibold text-white">
+                  &apos;Open in Chrome&apos;
+                </span>{' '}
+                to install app &amp; use live GPS
+              </p>
+              <button
+                type="button"
+                onClick={dismissInAppBrowserBanner}
+                aria-label="Dismiss in-app browser tip"
+                className="shrink-0 rounded-full p-0.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         )}
         {showIosInstallBanner && (

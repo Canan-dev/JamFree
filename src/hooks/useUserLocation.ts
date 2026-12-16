@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isInAppBrowser } from '@/lib/in-app-browser';
 import { UserCoordinates } from '@/lib/location-traffic';
 
 export type LocationPermissionState =
@@ -28,6 +29,7 @@ export function useUserLocation() {
   const watchIdRef = useRef<number | null>(null);
   const bestFixRef = useRef<{ accuracy: number; timestamp: number } | null>(null);
   const coordsRef = useRef<UserCoordinates | null>(null);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     coordsRef.current = coords;
@@ -64,7 +66,7 @@ export function useUserLocation() {
     }
 
     bestFixRef.current = { accuracy: incomingAccuracy, timestamp: now };
-    setCoords({
+    const nextCoords: UserCoordinates = {
       lat: pos.coords.latitude,
       lng: pos.coords.longitude,
       accuracy: pos.coords.accuracy,
@@ -79,23 +81,33 @@ export function useUserLocation() {
           ? pos.coords.speed
           : null,
       isSimulated: false,
-    });
+    };
+    coordsRef.current = nextCoords;
+    setCoords(nextCoords);
     setState('active');
     setErrorMessage(null);
   }, []);
 
   const handleError = useCallback((err: GeolocationPositionError) => {
+    // If we already have a real live GPS fix, don't overwrite active state on transient watch timeouts
+    if (coordsRef.current && !coordsRef.current.isSimulated) {
+      setState('active');
+      return;
+    }
+
+    if (isInAppBrowser()) {
+      setState(err.code === err.PERMISSION_DENIED ? 'denied' : 'error');
+      setErrorMessage(
+        "In-app browser blocked GPS. Tap ⋮ (top right) -> 'Open in Chrome' for live GPS & app install."
+      );
+      return;
+    }
+
     if (err.code === err.PERMISSION_DENIED) {
       setState('denied');
       setErrorMessage(
         'Location permission was blocked. Enable GPS in your browser or pick a Kampala spot in Settings.'
       );
-      return;
-    }
-
-    // If we already have a real live GPS fix, don't overwrite active state on transient watch timeouts
-    if (coordsRef.current && !coordsRef.current.isSimulated) {
-      setState('active');
       return;
     }
 
@@ -107,6 +119,21 @@ export function useUserLocation() {
       setErrorMessage('Location request timed out. Tap locate to try again.');
     }
   }, []);
+
+  const startWatch = useCallback(() => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
+    stopWatch();
+    setLiveTracking(true);
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      handleSuccess,
+      handleError,
+      {
+        enableHighAccuracy: true,
+        maximumAge: 30_000,
+        timeout: 15_000,
+      }
+    );
+  }, [handleError, handleSuccess, stopWatch]);
 
   const requestLocation = useCallback(
     (enableWatch = true, ignoreSavedPin = false) => {
@@ -157,60 +184,50 @@ export function useUserLocation() {
         return;
       }
 
+      stopWatch();
+      const requestSeq = ++requestSeqRef.current;
       setState('locating');
       setErrorMessage(null);
 
-      // Request fresh high-accuracy GPS position with maximumAge: 0 so iOS/Android
-      // never returns an old cached location on first tap.
+      const onFixSuccess = (pos: GeolocationPosition) => {
+        if (requestSeq !== requestSeqRef.current) return;
+        handleSuccess(pos);
+        if (enableWatch) {
+          startWatch();
+        }
+      };
+
+      // Step 1: High-accuracy satellite/GPS positioning
       navigator.geolocation.getCurrentPosition(
-        handleSuccess,
+        onFixSuccess,
         (err) => {
-          if (err.code === err.PERMISSION_DENIED) {
-            handleError(err);
-            return;
-          }
-          if (ignoreSavedPin) {
-            if (!enableWatch || !coordsRef.current) {
-              handleError(err);
-            }
-            return;
-          }
-          navigator.geolocation.getCurrentPosition(
-            handleSuccess,
-            (fallbackErr) => {
-              if (!enableWatch || !coordsRef.current) {
+          if (requestSeq !== requestSeqRef.current) return;
+          if (err.code === 3 || err.code === 2) {
+            // Step 2: Automatic fallback to fast network/cell-tower positioning
+            navigator.geolocation.getCurrentPosition(
+              onFixSuccess,
+              (fallbackErr) => {
+                if (requestSeq !== requestSeqRef.current) return;
                 handleError(fallbackErr);
+              },
+              {
+                enableHighAccuracy: false,
+                timeout: 10_000,
+                maximumAge: 120_000,
               }
-            },
-            {
-              enableHighAccuracy: false,
-              timeout: 4_000,
-              maximumAge: 15_000,
-            }
-          );
+            );
+            return;
+          }
+          handleError(err);
         },
         {
           enableHighAccuracy: true,
-          timeout: 10_000,
-          maximumAge: 0,
+          timeout: 12_000,
+          maximumAge: 30_000,
         }
       );
-
-      if (enableWatch) {
-        stopWatch();
-        setLiveTracking(true);
-        watchIdRef.current = navigator.geolocation.watchPosition(
-          handleSuccess,
-          handleError,
-          {
-            enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 10_000,
-          }
-        );
-      }
     },
-    [handleError, handleSuccess, stopWatch]
+    [handleError, handleSuccess, startWatch, stopWatch]
   );
 
   const setManualLocation = useCallback(
