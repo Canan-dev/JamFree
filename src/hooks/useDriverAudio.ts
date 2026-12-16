@@ -74,11 +74,15 @@ export function buildDriverBriefing(
     const jammed = corridors.filter((c) => c.status === 'jammed').slice(0, 2);
     const clear = corridors.filter((c) => c.status === 'clear').slice(0, 2);
     if (jammed.length === 0) {
-      return 'Enable GPS for nearby Jam and Clear road alerts. Monitored Kampala roads are currently Clear.';
+      const sample = corridors
+        .slice(0, 2)
+        .map((c) => `${c.name} is ${c.status}.`)
+        .join(' ');
+      return sample || 'Monitored Kampala roads are currently Clear.';
     }
     const clearPart =
       clear.length > 0 ? ` ${clear.map((c) => c.name).join(', ')} are Clear.` : '';
-    return `Enable GPS for nearby road alerts. Jammed now: ${jammed
+    return `Jammed now: ${jammed
       .map((c) => c.name)
       .join(', ')}.${clearPart}`;
   }
@@ -190,7 +194,11 @@ export function buildDriverBriefing(
   const slow = corridors.filter((c) => c.status === 'slow');
 
   if (jammed.length === 0 && slow.length === 0) {
-    return 'Enable GPS for local road alerts. All Kampala corridors are currently clear.';
+    const sample = corridors
+      .slice(0, 2)
+      .map((c) => `${c.name} is ${c.status}.`)
+      .join(' ');
+    return sample || 'All Kampala corridors are currently clear.';
   }
 
   const summaryParts: string[] = ['Enable GPS for alerts on your current road.'];
@@ -316,6 +324,8 @@ export function useDriverAudio(
   const arrivedAnnouncedDestIdRef = useRef<string | null>(null);
   const last500mJamIdRef = useRef<string | null>(null);
   const last500mSpokenAtRef = useRef<number>(0);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speakTimerRef = useRef<number | null>(null);
 
   const supported = useSyncExternalStore(
     emptySubscribe,
@@ -359,31 +369,69 @@ export function useDriverAudio(
 
   const stop = useCallback(() => {
     if (!supported) return;
+    if (speakTimerRef.current !== null) {
+      window.clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+    utteranceRef.current = null;
     window.speechSynthesis.cancel();
     setSpeaking(false);
   }, [supported]);
 
   const speakText = useCallback(
     (text: string, overrideVoiceURI?: string, overrideSpeed?: VoiceSpeed) => {
-      if (!supported) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      const targetURI = overrideVoiceURI ?? selectedVoiceURI;
-      const chosen =
-        voices.find((v) => v.voiceURI === targetURI) ?? voices[0] ?? null;
-      if (chosen) {
-        utterance.voice = chosen;
-        utterance.lang = chosen.lang;
-      } else {
-        utterance.lang = 'en-US';
+      if (!supported || !text.trim()) return;
+      if (speakTimerRef.current !== null) {
+        window.clearTimeout(speakTimerRef.current);
+        speakTimerRef.current = null;
       }
-      utterance.rate = SPEED_RATE[overrideSpeed ?? speed];
-      utterance.pitch = 1.0;
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => setSpeaking(false);
-      lastSpokenAtRef.current = Date.now();
-      window.speechSynthesis.speak(utterance);
+
+      const synth = window.speechSynthesis;
+      const wasBusy = synth.speaking || synth.pending;
+      synth.cancel();
+      synth.resume();
+
+      const runSpeak = () => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        const liveVoices = synth.getVoices();
+        const targetURI = overrideVoiceURI ?? selectedVoiceURI;
+        const chosen =
+          voices.find((v) => v.voiceURI === targetURI) ??
+          liveVoices.find((v) => v.voiceURI === targetURI) ??
+          voices[0] ??
+          liveVoices.find((v) => v.lang.toLowerCase().startsWith('en')) ??
+          null;
+        if (chosen) {
+          utterance.voice = chosen;
+          utterance.lang = chosen.lang;
+        } else {
+          utterance.lang = 'en-US';
+        }
+        utterance.rate = SPEED_RATE[overrideSpeed ?? speed];
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        utterance.onstart = () => setSpeaking(true);
+        utterance.onend = () => {
+          utteranceRef.current = null;
+          setSpeaking(false);
+        };
+        utterance.onerror = () => {
+          utteranceRef.current = null;
+          setSpeaking(false);
+        };
+        utteranceRef.current = utterance;
+        lastSpokenAtRef.current = Date.now();
+        synth.speak(utterance);
+      };
+
+      if (wasBusy) {
+        speakTimerRef.current = window.setTimeout(() => {
+          speakTimerRef.current = null;
+          runSpeak();
+        }, 60);
+      } else {
+        runSpeak();
+      }
     },
     [selectedVoiceURI, speed, supported, voices]
   );
@@ -559,6 +607,11 @@ export function useDriverAudio(
 
   useEffect(() => {
     return () => {
+      if (speakTimerRef.current !== null) {
+        window.clearTimeout(speakTimerRef.current);
+        speakTimerRef.current = null;
+      }
+      utteranceRef.current = null;
       if (supported) {
         window.speechSynthesis.cancel();
       }

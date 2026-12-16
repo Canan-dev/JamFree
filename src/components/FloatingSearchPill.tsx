@@ -1,6 +1,6 @@
 'use client';
 
-import { MapPin, Mic, Search, X } from 'lucide-react';
+import { Crown, MapPin, Mic, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export interface SearchPlaceResult {
@@ -13,18 +13,22 @@ export interface SearchPlaceResult {
 
 interface FloatingSearchPillProps {
   destination: { id: string; name: string; lat: number; lng: number } | null;
+  isPro?: boolean;
   onSelectDestination: (place: { id: string; name: string; lat: number; lng: number }) => void;
   onClearDestination: () => void;
   onSearchFocus?: () => void;
   onVoiceAction?: () => void;
+  onOpenProModal?: () => void;
 }
 
 export function FloatingSearchPill({
   destination,
+  isPro = false,
   onSelectDestination,
   onClearDestination,
   onSearchFocus,
   onVoiceAction,
+  onOpenProModal,
 }: FloatingSearchPillProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchPlaceResult[]>([]);
@@ -43,7 +47,7 @@ export function FloatingSearchPill({
       setSearching(true);
       try {
         const res = await fetch(
-          `/api/places-search?q=${encodeURIComponent(trimmed)}`,
+          `/api/places-search?q=${encodeURIComponent(trimmed)}&pro=${isPro ? '1' : '0'}`,
           { signal: controller.signal }
         );
         if (!res.ok) return;
@@ -62,7 +66,7 @@ export function FloatingSearchPill({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query, open]);
+  }, [query, open, isPro]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -95,12 +99,34 @@ export function FloatingSearchPill({
         <div className="ios-liquid-glass absolute bottom-full left-0 right-0 z-50 mb-2 max-h-56 overflow-y-auto rounded-2xl p-1.5">
           {searching && results.length === 0 ? (
             <p className="px-3 py-2.5 text-xs text-slate-300">
-              Searching Kampala places…
+              {isPro ? 'Searching Uganda places…' : 'Searching Kampala places…'}
             </p>
           ) : results.length === 0 ? (
-            <p className="px-3 py-2.5 text-xs text-slate-300">
-              No matching places found.
-            </p>
+            !isPro && onOpenProModal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenProModal();
+                }}
+                className="flex w-full flex-col gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 p-3 text-left transition hover:bg-amber-500/20"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                  <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <span>Search All Places Across Uganda</span>
+                </div>
+                <p className="text-[11px] leading-snug text-slate-200">
+                  Upgrade to JamFree Pro to find any district, town, health centre, or road in Uganda.
+                </p>
+                <span className="mt-0.5 inline-flex w-fit items-center rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#090b0e]">
+                  Upgrade to Pro -&gt;
+                </span>
+              </button>
+            ) : (
+              <p className="px-3 py-2.5 text-xs text-slate-300">
+                No matching places found.
+              </p>
+            )
           ) : (
             results.map((place) => (
               <button

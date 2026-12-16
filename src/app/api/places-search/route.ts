@@ -61,6 +61,8 @@ export async function GET(req: NextRequest) {
     .replace(/[\u0000-\u001F\u007F]/g, '')
     .trim()
     .slice(0, 100);
+  const proParam = req.nextUrl.searchParams.get('pro');
+  const isPro = proParam === '1' || proParam === 'true';
 
   if (!q) {
     return NextResponse.json({ places: KAMPALA_POPULAR_PLACES.slice(0, 8) });
@@ -73,7 +75,12 @@ export async function GET(req: NextRequest) {
       p.subtitle.toLowerCase().includes(normalized)
   ).slice(0, 6);
 
-  const cached = searchCache.get(normalized);
+  if (!isPro) {
+    return NextResponse.json({ places: localMatches.slice(0, 8) });
+  }
+
+  const cacheKey = `pro:${normalized}`;
+  const cached = searchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return NextResponse.json({ places: cached.results });
   }
@@ -82,14 +89,14 @@ export async function GET(req: NextRequest) {
   if (q.length >= 2) {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3500);
-      const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ug&limit=5&q=${encodeURIComponent(
-        `${q}, Kampala, Uganda`
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ug&limit=8&q=${encodeURIComponent(
+        q
       )}`;
       const res = await fetch(url, {
         signal: controller.signal,
         headers: {
-          'User-Agent': 'JamFreePWA/1.0 (Kampala Traffic Assistant)',
+          'User-Agent': 'JamFree-Uganda/1.0',
           Accept: 'application/json',
         },
       });
@@ -142,7 +149,7 @@ export async function GET(req: NextRequest) {
     const oldestKey = searchCache.keys().next().value;
     if (oldestKey) searchCache.delete(oldestKey);
   }
-  searchCache.set(normalized, {
+  searchCache.set(cacheKey, {
     expiresAt: Date.now() + CACHE_TTL_MS,
     results: finalResults,
   });

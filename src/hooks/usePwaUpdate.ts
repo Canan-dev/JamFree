@@ -9,6 +9,7 @@ import {
 } from '@/lib/version';
 
 const POLL_INTERVAL_MS = 45_000; // 45 seconds
+const SEEN_VERSION_STORAGE_KEY = 'jamfree_seen_version';
 const LEGACY_APP_VERSION_KEY = 'jamfree_app_version';
 const INSTALLED_BUILD_STORAGE_KEY = 'jamfree_installed_build_id';
 
@@ -16,8 +17,30 @@ function isSemanticVersion(val: string | null | undefined): val is string {
   return Boolean(val && /^\d+\.\d+\.\d+$/.test(val.trim()));
 }
 
+function compareSemver(a: string, b: string): number {
+  const pa = a.trim().split('.').map(Number);
+  const pb = b.trim().split('.').map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+function readSeenVersion(): string | null {
+  try {
+    const seen = window.localStorage.getItem(SEEN_VERSION_STORAGE_KEY);
+    if (isSemanticVersion(seen)) return seen.trim();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function readSavedVersion(): string | null {
   try {
+    const seen = readSeenVersion();
+    if (seen) return seen;
     const current = window.localStorage.getItem(INSTALLED_VERSION_STORAGE_KEY);
     if (isSemanticVersion(current)) return current.trim();
     const legacy = window.localStorage.getItem(LEGACY_APP_VERSION_KEY);
@@ -31,18 +54,10 @@ function readSavedVersion(): string | null {
   }
 }
 
-function readSavedBuildId(): string | null {
-  try {
-    const saved = window.localStorage.getItem(INSTALLED_BUILD_STORAGE_KEY);
-    return saved?.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 function writeSavedVersion(version: string, buildId?: string): void {
   try {
     const cleanVersion = isSemanticVersion(version) ? version.trim() : APP_VERSION;
+    window.localStorage.setItem(SEEN_VERSION_STORAGE_KEY, cleanVersion);
     window.localStorage.setItem(INSTALLED_VERSION_STORAGE_KEY, cleanVersion);
     window.localStorage.setItem(LEGACY_APP_VERSION_KEY, cleanVersion);
     if (buildId) {
@@ -84,13 +99,20 @@ export function usePwaUpdate() {
 
     const hadControllerOnMount =
       'serviceWorker' in navigator && Boolean(navigator.serviceWorker.controller);
-    const savedOnMount = readSavedVersion();
-    const effectiveInstalled = savedOnMount ?? APP_VERSION;
+    const seenOnMount = readSeenVersion();
+    const effectiveInstalled = seenOnMount ?? APP_VERSION;
 
-    const isExistingInstall = hadControllerOnMount || Boolean(savedOnMount);
+    // On first-time visit / fresh PWA install (null) or matching current APP_VERSION,
+    // immediately record APP_VERSION and never show an update banner on load.
+    if (!seenOnMount || seenOnMount === APP_VERSION) {
+      writeSavedVersion(APP_VERSION, CLIENT_BUILD_ID);
+    }
+
+    const isExistingInstall =
+      seenOnMount !== null && compareSemver(APP_VERSION, seenOnMount) > 0;
 
     const markUpdateAvailable = (targetVersion?: string) => {
-      if (cancelled || !isExistingInstall) return;
+      if (cancelled) return;
       const nextVer = isSemanticVersion(targetVersion)
         ? targetVersion.trim()
         : latestVersionRef.current;
@@ -102,8 +124,12 @@ export function usePwaUpdate() {
       setDismissed(false);
     };
 
+    if (isExistingInstall) {
+      markUpdateAvailable(APP_VERSION);
+    }
+
     // Strip ?updateAvailable=1 (or ?checkUpdate=true) from push notification click.
-    // Only show the update banner if the deployed/notified version differs from installedVersion.
+    // Only show the update banner if the deployed/notified version is newer than seenOnMount.
     let notifParamVersion: string | null = null;
     try {
       const params = new URLSearchParams(window.location.search);
@@ -114,9 +140,9 @@ export function usePwaUpdate() {
 
       if (hasUpdateParam) {
         if (
-          isExistingInstall &&
-          notifParamVersion &&
-          notifParamVersion !== effectiveInstalled
+          seenOnMount &&
+          isSemanticVersion(notifParamVersion) &&
+          compareSemver(notifParamVersion, effectiveInstalled) > 0
         ) {
           markUpdateAvailable(notifParamVersion);
         }
@@ -131,14 +157,19 @@ export function usePwaUpdate() {
       // Ignore URL parsing errors
     }
 
-    const handleNewWorker = (worker: ServiceWorker | null) => {
+    const handleNewWorker = (worker: ServiceWorker | null, fromUpdateFound = false) => {
       if (!worker) return;
       if (!hadControllerOnMount) {
         // Fresh install: activate silently without showing "Update Available"
         worker.postMessage({ type: 'SKIP_WAITING' });
         return;
       }
-      markUpdateAvailable(latestVersionRef.current);
+      // Only show update prompt for a genuine waiting SW when either:
+      // 1) a new worker finished installing after initial page load, or
+      // 2) an existing user already had a seen version on mount
+      if (fromUpdateFound || seenOnMount) {
+        markUpdateAvailable(latestVersionRef.current);
+      }
     };
 
     const attachWorkerListeners = (reg: ServiceWorkerRegistration) => {
@@ -153,7 +184,7 @@ export function usePwaUpdate() {
         worker.onstatechange = () => {
           if (worker.state === 'installed') {
             if (navigator.serviceWorker.controller && hadControllerOnMount) {
-              handleNewWorker(worker);
+              handleNewWorker(worker, true);
             } else if (!hadControllerOnMount) {
               worker.postMessage({ type: 'SKIP_WAITING' });
             }
@@ -168,7 +199,7 @@ export function usePwaUpdate() {
         newWorker.onstatechange = () => {
           if (newWorker.state === 'installed') {
             if (navigator.serviceWorker.controller && hadControllerOnMount) {
-              handleNewWorker(newWorker);
+              handleNewWorker(newWorker, true);
             } else if (!hadControllerOnMount) {
               newWorker.postMessage({ type: 'SKIP_WAITING' });
             }
@@ -197,17 +228,12 @@ export function usePwaUpdate() {
         latestBuildIdRef.current = serverBuildId;
         setLatestVersion(serverVersion);
 
-        const savedVersion = readSavedVersion();
-        const savedBuildId = readSavedBuildId();
-        if (!savedVersion && !savedBuildId) {
-          // Brand-new first install: silently record server version & buildId, never prompt
+        const savedSeenVersion = readSeenVersion();
+        if (!savedSeenVersion) {
+          // Brand-new first install: silently record current version, never prompt
           writeSavedVersion(serverVersion, serverBuildId);
           setInstalledVersion(serverVersion);
-        } else if (
-          serverVersion !== savedVersion ||
-          serverBuildId !== (savedBuildId ?? CLIENT_BUILD_ID) ||
-          serverBuildId !== CLIENT_BUILD_ID
-        ) {
+        } else if (compareSemver(serverVersion, savedSeenVersion) > 0) {
           markUpdateAvailable(serverVersion);
         } else if (!registrationRef.current?.waiting) {
           setUpdateAvailable(false);
@@ -314,12 +340,8 @@ export function usePwaUpdate() {
           ? data.version.trim()
           : APP_VERSION;
         const serverBuildId = (data.buildId || serverVersion).trim();
-        const savedBuildId = readSavedBuildId();
-        if (
-          serverVersion !== installedVersion ||
-          serverBuildId !== (savedBuildId ?? CLIENT_BUILD_ID) ||
-          serverBuildId !== CLIENT_BUILD_ID
-        ) {
+        const savedSeenVersion = readSeenVersion() ?? installedVersion;
+        if (compareSemver(serverVersion, savedSeenVersion) > 0) {
           foundUpdate = true;
           latestVersionRef.current = serverVersion;
           latestBuildIdRef.current = serverBuildId;

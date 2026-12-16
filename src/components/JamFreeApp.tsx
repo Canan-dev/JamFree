@@ -2349,6 +2349,8 @@ export function JamFreeApp() {
         {(activeTab === 'map' || activeTab === 'roads') && (
           <FloatingSearchPill
             destination={destination}
+            isPro={proStatus.isPro}
+            onOpenProModal={() => openProModal('upgrade')}
             onSelectDestination={(place) => {
               setDestination(place);
               setActiveTab('map');

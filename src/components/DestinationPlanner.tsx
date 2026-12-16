@@ -110,7 +110,7 @@ export function DestinationPlanner({
       const timeoutId = window.setTimeout(() => controller.abort(), 6000);
       try {
         const res = await fetch(
-          `/api/places-search?q=${encodeURIComponent(trimmed)}`,
+          `/api/places-search?q=${encodeURIComponent(trimmed)}&pro=${isPro ? '1' : '0'}`,
           { signal: controller.signal }
         );
         if (!res.ok) return;
@@ -132,7 +132,7 @@ export function DestinationPlanner({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [searchText, openDropdown]);
+  }, [searchText, openDropdown, isPro]);
 
   const handleChoose = (place: PlaceSuggestion) => {
     onSelectDestination({
@@ -204,12 +204,34 @@ export function DestinationPlanner({
           <div className="jamfree-scroll absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#11151c] p-1.5 shadow-2xl">
             {searching && suggestions.length === 0 ? (
               <p className="px-3 py-2 text-[11px] text-[#9ca3af]">
-                Searching places…
+                {isPro ? 'Searching Uganda places…' : 'Searching places…'}
               </p>
             ) : suggestions.length === 0 ? (
-              <p className="px-3 py-2 text-[11px] text-[#9ca3af]">
-                No matching places found. Try another Kampala area.
-              </p>
+              !isPro && onOpenProModal && searchText.trim().length >= 2 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenDropdown(false);
+                    onOpenProModal();
+                  }}
+                  className="flex w-full flex-col gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 p-3 text-left transition hover:bg-amber-500/20"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                    <Crown className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                    <span>Search All Places Across Uganda</span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-[#d1d5db]">
+                    Upgrade to JamFree Pro to find any district, town, health centre, or road in Uganda.
+                  </p>
+                  <span className="mt-0.5 inline-flex w-fit items-center rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#090b0e]">
+                    Upgrade to Pro -&gt;
+                  </span>
+                </button>
+              ) : (
+                <p className="px-3 py-2 text-[11px] text-[#9ca3af]">
+                  No matching places found. Try another {isPro ? 'Uganda' : 'Kampala'} area.
+                </p>
+              )
             ) : (
               suggestions.map((place) => (
                 <button
