@@ -48,6 +48,22 @@ export const KAMPALA_POPULAR_PLACES: PlaceSuggestion[] = [
   { id: 'namboole', name: 'Namboole Stadium', subtitle: 'Bweyogerere, Jinja Rd', lat: 0.3472, lng: 32.6589, source: 'kampala' },
 ];
 
+export const UGANDA_PRO_PLACES: PlaceSuggestion[] = [
+  { id: 'bukomansimbi', name: 'Bukomansimbi', subtitle: 'Bukomansimbi District, Central Uganda', lat: 0.1456, lng: 31.6019, source: 'osm' },
+  { id: 'buwama-hc3', name: 'Buwama Health Centre III', subtitle: 'Buwama, Mpigi District', lat: 0.0322, lng: 32.1142, source: 'osm' },
+  { id: 'buwama', name: 'Buwama', subtitle: 'Masaka Rd, Mpigi District', lat: 0.0333, lng: 32.1156, source: 'osm' },
+  { id: 'masaka', name: 'Masaka', subtitle: 'Masaka City, Central Uganda', lat: -0.3411, lng: 31.7361, source: 'osm' },
+  { id: 'entebbe', name: 'Entebbe', subtitle: 'Entebbe Municipality, Wakiso', lat: 0.0512, lng: 32.4637, source: 'osm' },
+  { id: 'mpigi', name: 'Mpigi', subtitle: 'Mpigi Town, Central Uganda', lat: 0.225, lng: 32.3136, source: 'osm' },
+  { id: 'mukono', name: 'Mukono', subtitle: 'Mukono Municipality, Jinja Rd', lat: 0.3533, lng: 32.7553, source: 'osm' },
+  { id: 'jinja', name: 'Jinja', subtitle: 'Jinja City, Eastern Uganda', lat: 0.439, lng: 33.2032, source: 'osm' },
+  { id: 'mbarara', name: 'Mbarara', subtitle: 'Mbarara City, Western Uganda', lat: -0.6072, lng: 30.6545, source: 'osm' },
+  { id: 'gulu', name: 'Gulu', subtitle: 'Gulu City, Northern Uganda', lat: 2.7724, lng: 32.2881, source: 'osm' },
+  { id: 'mbale', name: 'Mbale', subtitle: 'Mbale City, Eastern Uganda', lat: 1.0821, lng: 34.175, source: 'osm' },
+  { id: 'lira', name: 'Lira', subtitle: 'Lira City, Northern Uganda', lat: 2.2499, lng: 32.8998, source: 'osm' },
+  { id: 'fort-portal', name: 'Fort Portal', subtitle: 'Fort Portal City, Western Uganda', lat: 0.671, lng: 30.275, source: 'osm' },
+];
+
 interface CacheEntry {
   expiresAt: number;
   results: PlaceSuggestion[];
@@ -298,10 +314,15 @@ export async function GET(req: NextRequest) {
   }
 
   const normalized = q.toLowerCase();
-  const localMatches = KAMPALA_POPULAR_PLACES.map((p) => ({
-    place: p,
-    score: Math.max(fuzzyScore(q, p.name), fuzzyScore(q, p.subtitle) * 0.92),
-  }))
+  const builtInPool = isPro
+    ? [...KAMPALA_POPULAR_PLACES, ...UGANDA_PRO_PLACES]
+    : KAMPALA_POPULAR_PLACES;
+
+  const localMatches = builtInPool
+    .map((p) => ({
+      place: p,
+      score: Math.max(fuzzyScore(q, p.name), fuzzyScore(q, p.subtitle) * 0.92),
+    }))
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((item) => item.place)

@@ -90,6 +90,7 @@ export function usePwaUpdate() {
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const latestVersionRef = useRef<string>(APP_VERSION);
   const latestBuildIdRef = useRef<string>(CLIENT_BUILD_ID);
+  const userClickedUpdateRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -361,6 +362,7 @@ export function usePwaUpdate() {
   }, [installedVersion]);
 
   const applyUpdate = useCallback(async () => {
+    userClickedUpdateRef.current = true;
     setUpdating(true);
     setUpdateProgress(10);
 
@@ -397,9 +399,16 @@ export function usePwaUpdate() {
             settled = true;
             resolve();
           };
-          navigator.serviceWorker.addEventListener('controllerchange', finish, {
-            once: true,
-          });
+          const handleControllerChange = () => {
+            if (userClickedUpdateRef.current) {
+              finish();
+            }
+          };
+          navigator.serviceWorker.addEventListener(
+            'controllerchange',
+            handleControllerChange,
+            { once: true }
+          );
           waiting.postMessage({ type: 'SKIP_WAITING' });
           window.setTimeout(finish, 900);
         });
@@ -442,7 +451,7 @@ export function usePwaUpdate() {
       setUpdateAvailable(false);
       setDismissed(false);
 
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && userClickedUpdateRef.current) {
         window.location.reload();
       } else {
         router.refresh();
@@ -453,7 +462,7 @@ export function usePwaUpdate() {
       setUpdateProgress(100);
       await sleep(260);
       setUpdateAvailable(false);
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && userClickedUpdateRef.current) {
         window.location.reload();
       }
     } finally {

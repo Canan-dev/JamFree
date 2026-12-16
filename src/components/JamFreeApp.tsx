@@ -1029,21 +1029,48 @@ export function JamFreeApp() {
   const [arrivedBanner, setArrivedBanner] = useState<{ name: string } | null>(
     null
   );
+  const arrivedDestIdRef = useRef<string | null>(null);
 
-  // Automatic arrival detection (<= 45m) for Pro users in Driver Mode:
-  // play pleasant chime + spoken voice announcement and cleanly end active route tracking.
+  // Automatic arrival detection (<= 60m) whenever live GPS location updates:
+  // show green arrival toast, speak if audio is unmuted, and clear the blue route line after 2s.
   useEffect(() => {
-    if (!proStatus.isPro || !driverAudio.enabled || !routeAnalysis?.arrived) {
+    if (!destination || !location.coords) {
       return;
     }
-    const arrivedDest = routeAnalysis.destination;
-    driverAudio.announceArrival(arrivedDest.id);
-    const timer = window.setTimeout(() => {
+    const distanceKm = haversineKm(
+      location.coords.lat,
+      location.coords.lng,
+      destination.lat,
+      destination.lng
+    );
+    if (distanceKm > 0.06) {
+      if (arrivedDestIdRef.current === destination.id) {
+        arrivedDestIdRef.current = null;
+      }
+      return;
+    }
+    if (arrivedDestIdRef.current === destination.id) {
+      return;
+    }
+    arrivedDestIdRef.current = destination.id;
+    const arrivedDest = destination;
+
+    if (driverAudio.enabled) {
+      driverAudio.announceArrival(arrivedDest.id);
+    }
+
+    const showTimer = window.setTimeout(() => {
       setArrivedBanner({ name: arrivedDest.name });
-      setDestination(null);
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [proStatus.isPro, driverAudio, routeAnalysis]);
+    const clearTimer = window.setTimeout(() => {
+      setDestination((prev) => (prev?.id === arrivedDest.id ? null : prev));
+    }, 2000);
+
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [destination, location.coords, driverAudio]);
 
   const handleToggleDriverMode = () => {
     if (!driverAudio.enabled && !location.coords) {
@@ -2017,10 +2044,10 @@ export function JamFreeApp() {
                 <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#38bdf8] shadow-[0_0_10px_rgba(56,189,248,0.9)]" />
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-white">
-                    Update to v{latestVersion}
+                    New JamFree Update Ready
                   </p>
                   <p className="truncate text-[10px] text-[#7dd3fc]">
-                    JamFree v{latestVersion} ready
+                    JamFree v{latestVersion}
                   </p>
                 </div>
               </div>
@@ -2028,7 +2055,7 @@ export function JamFreeApp() {
                 <button
                   type="button"
                   onClick={() => void applyUpdate()}
-                  className="ios-liquid-glass-btn rounded-full bg-[#38bdf8] px-3.5 py-1.5 text-xs font-bold text-[#090b0e] shadow-sm hover:bg-[#7dd3fc]"
+                  className="shrink-0 rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-amber-300"
                 >
                   Update Now
                 </button>
@@ -2036,9 +2063,9 @@ export function JamFreeApp() {
                   type="button"
                   onClick={dismissUpdate}
                   aria-label="Dismiss update banner"
-                  className="rounded-full p-1 text-[#9ca3af] transition hover:bg-white/10 hover:text-white"
+                  className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
                 >
-                  <X className="h-4 w-4" />
+                  Later
                 </button>
               </div>
             </motion.div>
@@ -2129,7 +2156,7 @@ export function JamFreeApp() {
                     Loading Kampala map…
                   </div>
                 )}
-                {(driverAudio.enabled || arrivedBanner) && (
+                {(driverAudio.enabled || arrivedBanner || routeAnalysis) && (
                   <DriverModeHud
                     isPro={proStatus.isPro}
                     driverModeEnabled={driverAudio.enabled}
@@ -2139,6 +2166,10 @@ export function JamFreeApp() {
                     arrivedBanner={arrivedBanner}
                     onDismissArrival={() => setArrivedBanner(null)}
                     onSpeakBriefing={driverAudio.speakBriefing}
+                    onEndRoute={() => {
+                      setDestination(null);
+                      setArrivedBanner(null);
+                    }}
                     onOpenProModal={() => openProModal('upgrade')}
                     onFocusCorridor={handleFocusCorridor}
                   />
@@ -2212,7 +2243,7 @@ export function JamFreeApp() {
                     Loading Kampala map…
                   </div>
                 )}
-                {(driverAudio.enabled || arrivedBanner) && (
+                {(driverAudio.enabled || arrivedBanner || routeAnalysis) && (
                   <DriverModeHud
                     isPro={proStatus.isPro}
                     driverModeEnabled={driverAudio.enabled}
@@ -2222,6 +2253,10 @@ export function JamFreeApp() {
                     arrivedBanner={arrivedBanner}
                     onDismissArrival={() => setArrivedBanner(null)}
                     onSpeakBriefing={driverAudio.speakBriefing}
+                    onEndRoute={() => {
+                      setDestination(null);
+                      setArrivedBanner(null);
+                    }}
                     onOpenProModal={() => openProModal('upgrade')}
                     onFocusCorridor={handleFocusCorridor}
                   />
