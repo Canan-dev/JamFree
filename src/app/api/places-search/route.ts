@@ -56,6 +56,235 @@ interface CacheEntry {
 const searchCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 300_000;
 
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+
+  const prev = new Array<number>(b.length + 1);
+  const curr = new Array<number>(b.length + 1);
+  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+
+  for (let i = 1; i <= a.length; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+function maxAllowedTypos(len: number): number {
+  if (len >= 7) return 2;
+  if (len >= 4) return 1;
+  return 0;
+}
+
+function tokenSimilarity(qToken: string, tToken: string): number {
+  if (!qToken || !tToken) return 0;
+  if (tToken === qToken) return 1.0;
+  if (tToken.startsWith(qToken) || qToken.startsWith(tToken)) {
+    const minLen = Math.min(qToken.length, tToken.length);
+    const maxLen = Math.max(qToken.length, tToken.length);
+    if (minLen >= 3) return 0.92 * (minLen / maxLen) + 0.08;
+  }
+
+  const maxLen = Math.max(qToken.length, tToken.length);
+  const allowed = maxAllowedTypos(maxLen);
+  if (allowed === 0) return 0;
+
+  const dist = levenshtein(qToken, tToken);
+  if (dist <= allowed) {
+    return Math.max(0.45, 1 - dist / (maxLen + 1));
+  }
+
+  // Also allow prefix-typo match (e.g. "bukomansimb" vs "bukomansimbi")
+  if (tToken.length > qToken.length && qToken.length >= 4) {
+    const prefixDist = levenshtein(qToken, tToken.slice(0, qToken.length));
+    if (prefixDist <= maxAllowedTypos(qToken.length)) {
+      return Math.max(0.5, 0.9 - prefixDist / (qToken.length + 1));
+    }
+  }
+
+  return 0;
+}
+
+function fuzzyScore(query: string, target: string): number {
+  const qNorm = normalizeText(query);
+  const tNorm = normalizeText(target);
+  if (!qNorm || !tNorm) return 0;
+
+  if (tNorm === qNorm || tNorm.startsWith(qNorm) || tNorm.includes(qNorm)) {
+    return 1.0;
+  }
+
+  const qTokens = qNorm.split(' ').filter(Boolean);
+  const tTokens = tNorm.split(' ').filter(Boolean);
+  if (qTokens.length === 0 || tTokens.length === 0) return 0;
+
+  let matchedCount = 0;
+  let scoreSum = 0;
+
+  for (const qt of qTokens) {
+    let bestForToken = 0;
+    for (const tt of tTokens) {
+      const s = tokenSimilarity(qt, tt);
+      if (s > bestForToken) bestForToken = s;
+    }
+    if (bestForToken > 0) {
+      matchedCount += 1;
+      scoreSum += bestForToken;
+    }
+  }
+
+  if (matchedCount === 0) return 0;
+  const coverage = matchedCount / qTokens.length;
+  // Require at least half of query tokens (or 1 for single/two-word queries) to match
+  if (qTokens.length >= 3 && coverage < 0.5) return 0;
+  return (scoreSum / qTokens.length) * (0.65 + 0.35 * coverage);
+}
+
+function isInsideUganda(lat: number, lng: number): boolean {
+  return lat >= -1.55 && lat <= 4.35 && lng >= 29.5 && lng <= 35.1;
+}
+
+async function fetchPhotonUganda(searchTerm: string): Promise<PlaceSuggestion[]> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3800);
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+      searchTerm
+    )}&lat=0.3136&lon=32.5811&limit=8`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'JamFree-Uganda/1.0',
+        Accept: 'application/json',
+      },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as {
+      features?: Array<{
+        geometry?: { coordinates?: [number, number] };
+        properties?: {
+          osm_id?: number;
+          name?: string;
+          city?: string;
+          town?: string;
+          village?: string;
+          county?: string;
+          state?: string;
+          country?: string;
+          countrycode?: string;
+          street?: string;
+        };
+      }>;
+    };
+
+    const results: PlaceSuggestion[] = [];
+    for (const feat of data.features ?? []) {
+      const coords = feat.geometry?.coordinates;
+      const props = feat.properties;
+      if (!coords || coords.length < 2 || !props) continue;
+      const [lng, lat] = coords;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const cc = props.countrycode?.toUpperCase();
+      const country = props.country?.toLowerCase();
+      if (cc && cc !== 'UG') continue;
+      if (!cc && country && country !== 'uganda') continue;
+      if (!isInsideUganda(lat, lng)) continue;
+
+      const name = props.name || props.street || props.town || props.village || searchTerm;
+      const subtitleParts = [
+        props.street && props.street !== name ? props.street : null,
+        props.town || props.village || props.city || props.county || props.state,
+        'Uganda',
+      ].filter((v, i, arr): v is string => Boolean(v) && arr.indexOf(v) === i);
+
+      results.push({
+        id: `photon-${props.osm_id ?? `${lat.toFixed(4)}-${lng.toFixed(4)}`}`,
+        name,
+        subtitle: subtitleParts.slice(0, 2).join(', ') || 'Uganda',
+        lat,
+        lng,
+        source: 'osm',
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchNominatimUganda(searchTerm: string): Promise<PlaceSuggestion[]> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4200);
+    const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ug&limit=8&q=${encodeURIComponent(
+      searchTerm
+    )}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'JamFree-Uganda/1.0',
+        Accept: 'application/json',
+      },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return [];
+
+    const items = (await res.json()) as Array<{
+      place_id: number;
+      display_name: string;
+      lat: string;
+      lon: string;
+    }>;
+
+    return items
+      .map((item): PlaceSuggestion | null => {
+        const lat = Number.parseFloat(item.lat);
+        const lng = Number.parseFloat(item.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const parts = item.display_name.split(',').map((s) => s.trim());
+        const name = parts[0] || searchTerm;
+        const subtitle = parts.slice(1, 3).join(', ') || 'Uganda';
+        return {
+          id: `osm-${item.place_id}`,
+          name,
+          subtitle,
+          lat,
+          lng,
+          source: 'osm',
+        };
+      })
+      .filter((p): p is PlaceSuggestion => p !== null);
+  } catch {
+    return [];
+  }
+}
+
+async function queryOnlineUgandaGeocoders(searchTerm: string): Promise<PlaceSuggestion[]> {
+  const [photonRes, nominatimRes] = await Promise.allSettled([
+    fetchPhotonUganda(searchTerm),
+    fetchNominatimUganda(searchTerm),
+  ]);
+  const photon = photonRes.status === 'fulfilled' ? photonRes.value : [];
+  const nominatim = nominatimRes.status === 'fulfilled' ? nominatimRes.value : [];
+  return [...nominatim, ...photon];
+}
+
 export async function GET(req: NextRequest) {
   const q = (req.nextUrl.searchParams.get('q') ?? '')
     .replace(/[\u0000-\u001F\u007F]/g, '')
@@ -69,11 +298,14 @@ export async function GET(req: NextRequest) {
   }
 
   const normalized = q.toLowerCase();
-  const localMatches = KAMPALA_POPULAR_PLACES.filter(
-    (p) =>
-      p.name.toLowerCase().includes(normalized) ||
-      p.subtitle.toLowerCase().includes(normalized)
-  ).slice(0, 6);
+  const localMatches = KAMPALA_POPULAR_PLACES.map((p) => ({
+    place: p,
+    score: Math.max(fuzzyScore(q, p.name), fuzzyScore(q, p.subtitle) * 0.92),
+  }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.place)
+    .slice(0, 6);
 
   if (!isPro) {
     return NextResponse.json({ places: localMatches.slice(0, 8) });
@@ -87,50 +319,37 @@ export async function GET(req: NextRequest) {
 
   let osmMatches: PlaceSuggestion[] = [];
   if (q.length >= 2) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4500);
-      const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ug&limit=8&q=${encodeURIComponent(
-        q
-      )}`;
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: {
-          'User-Agent': 'JamFree-Uganda/1.0',
-          Accept: 'application/json',
-        },
-      });
-      clearTimeout(timeout);
+    osmMatches = await queryOnlineUgandaGeocoders(q);
 
-      if (res.ok) {
-        const items = (await res.json()) as Array<{
-          place_id: number;
-          display_name: string;
-          lat: string;
-          lon: string;
-        }>;
-        osmMatches = items
-          .map((item): PlaceSuggestion | null => {
-            const lat = Number.parseFloat(item.lat);
-            const lng = Number.parseFloat(item.lon);
-            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-            const parts = item.display_name.split(',').map((s) => s.trim());
-            const name = parts[0] || q;
-            const subtitle = parts.slice(1, 3).join(', ') || 'Uganda';
-            return {
-              id: `osm-${item.place_id}`,
-              name,
-              subtitle,
-              lat,
-              lng,
-              source: 'osm',
-            };
-          })
-          .filter((p): p is PlaceSuggestion => p !== null);
+    // Smart keyword fallback when full query returns 0 results for a typo
+    if (osmMatches.length === 0) {
+      const words = normalizeText(q)
+        .split(' ')
+        .filter((w) => w.length >= 3)
+        .sort((a, b) => b.length - a.length);
+      const longestWord = words[0];
+
+      if (longestWord && longestWord !== normalizeText(q)) {
+        osmMatches = await queryOnlineUgandaGeocoders(longestWord);
       }
-    } catch {
-      // Fall back gracefully to built-in Kampala places
+
+      if (osmMatches.length === 0 && longestWord && longestWord.length >= 5) {
+        const trimmedPrefix = longestWord.slice(0, -1);
+        osmMatches = await queryOnlineUgandaGeocoders(trimmedPrefix);
+      }
     }
+
+    // Rank online results by fuzzyScore against the user's original query
+    osmMatches = osmMatches
+      .map((place) => ({
+        place,
+        score: Math.max(
+          fuzzyScore(q, `${place.name} ${place.subtitle}`),
+          fuzzyScore(q, place.name)
+        ),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.place);
   }
 
   // Merge local matches first, then deduplicated OSM matches
