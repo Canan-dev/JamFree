@@ -129,24 +129,31 @@ export function usePwaUpdate() {
       markUpdateAvailable(APP_VERSION);
     }
 
-    // Strip ?updateAvailable=1 (or ?checkUpdate=true) from push notification click.
-    // Only show the update banner if the deployed/notified version is newer than seenOnMount.
+    // Strip ?show_update=1 / ?updateAvailable=1 / ?checkUpdate=true from notification click.
+    // Never auto-reload on notification open; show the Update Now banner instead.
     let notifParamVersion: string | null = null;
     try {
       const params = new URLSearchParams(window.location.search);
+      const hasShowUpdate = params.get('show_update') === '1';
       const hasUpdateParam =
+        hasShowUpdate ||
         params.get('updateAvailable') === '1' ||
         params.get('checkUpdate') === 'true';
       notifParamVersion = params.get('v');
 
       if (hasUpdateParam) {
-        if (
+        if (hasShowUpdate) {
+          markUpdateAvailable(
+            isSemanticVersion(notifParamVersion) ? notifParamVersion : APP_VERSION
+          );
+        } else if (
           seenOnMount &&
           isSemanticVersion(notifParamVersion) &&
           compareSemver(notifParamVersion, effectiveInstalled) > 0
         ) {
           markUpdateAvailable(notifParamVersion);
         }
+        params.delete('show_update');
         params.delete('updateAvailable');
         params.delete('checkUpdate');
         params.delete('v');
@@ -276,7 +283,15 @@ export function usePwaUpdate() {
 
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
-    const handleSwMessage = () => {
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as
+        | { type?: string; showUpdate?: boolean; version?: string }
+        | undefined;
+      if (data?.type === 'JAMFREE_NOTIFICATION_CLICK' || data?.showUpdate) {
+        markUpdateAvailable(
+          isSemanticVersion(data?.version) ? data.version : APP_VERSION
+        );
+      }
       void checkForUpdates();
     };
     if ('serviceWorker' in navigator) {

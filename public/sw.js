@@ -63,9 +63,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const notifData = event.notification.data || {};
-  const notifVersion = notifData.version || SW_VERSION;
-  const targetUrl =
-    notifData.url || `/?updateAvailable=1&v=${encodeURIComponent(notifVersion)}`;
+  const notifVersion = notifData.version || '';
+  const targetUrl = notifVersion
+    ? `/?show_update=1&v=${encodeURIComponent(notifVersion)}`
+    : '/?show_update=1';
 
   event.waitUntil(
     (async () => {
@@ -79,6 +80,8 @@ self.addEventListener('notificationclick', (event) => {
           await client.focus();
           client.postMessage({
             type: 'JAMFREE_NOTIFICATION_CLICK',
+            showUpdate: true,
+            version: notifVersion,
             url: targetUrl,
           });
           return;

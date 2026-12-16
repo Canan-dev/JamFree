@@ -25,7 +25,6 @@ interface DriverModeHudProps {
   className?: string;
   onDismissArrival: () => void;
   onSpeakBriefing: () => void;
-  onEndRoute?: () => void;
   onOpenProModal?: () => void;
   onFocusCorridor: (id: string) => void;
 }
@@ -40,7 +39,6 @@ export function DriverModeHud({
   className = '',
   onDismissArrival,
   onSpeakBriefing,
-  onEndRoute,
   onFocusCorridor,
 }: DriverModeHudProps) {
   const speedKmh =
@@ -91,27 +89,6 @@ export function DriverModeHud({
           >
             <span>Done</span>
             <X className="h-3 w-3" />
-          </button>
-        </div>
-      )}
-
-      {/* Compact 1-Tap End Route Pill */}
-      {routeAnalysis && !routeAnalysis.arrived && onEndRoute && (
-        <div className="ios-liquid-glass pointer-events-auto inline-flex max-w-full items-center justify-between gap-2.5 rounded-2xl border border-white/15 bg-[#0B101B]/85 px-3 py-1.5 text-white shadow-lg backdrop-blur-xl">
-          <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-white">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-[#38bdf8]" />
-            <span className="truncate">
-              To {routeAnalysis.destination.name} •{' '}
-              {formatEtaDuration(routeAnalysis.etaMinutes)} (
-              {formatRemainingDistance(routeAnalysis.roadDistanceKm)})
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onEndRoute}
-            className="shrink-0 rounded-xl border border-rose-500/40 bg-rose-500/20 px-3 py-1 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/30"
-          >
-            End Route ✕
           </button>
         </div>
       )}

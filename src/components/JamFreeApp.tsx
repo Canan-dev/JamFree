@@ -2055,7 +2055,7 @@ export function JamFreeApp() {
                 <button
                   type="button"
                   onClick={() => void applyUpdate()}
-                  className="shrink-0 rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-amber-300"
+                  className="shrink-0 rounded-xl bg-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300"
                 >
                   Update Now
                 </button>
@@ -2156,7 +2156,7 @@ export function JamFreeApp() {
                     Loading Kampala map…
                   </div>
                 )}
-                {(driverAudio.enabled || arrivedBanner || routeAnalysis) && (
+                {(driverAudio.enabled || arrivedBanner) && (
                   <DriverModeHud
                     isPro={proStatus.isPro}
                     driverModeEnabled={driverAudio.enabled}
@@ -2166,13 +2166,26 @@ export function JamFreeApp() {
                     arrivedBanner={arrivedBanner}
                     onDismissArrival={() => setArrivedBanner(null)}
                     onSpeakBriefing={driverAudio.speakBriefing}
-                    onEndRoute={() => {
-                      setDestination(null);
-                      setArrivedBanner(null);
-                    }}
                     onOpenProModal={() => openProModal('upgrade')}
                     onFocusCorridor={handleFocusCorridor}
                   />
+                )}
+                {destination && (
+                  <div className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full border border-white/15 bg-[#0B101B]/90 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+                    <span className="max-w-[160px] truncate text-xs font-semibold text-white sm:max-w-[220px]">
+                      To {destination.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDestination(null);
+                        setArrivedBanner(null);
+                      }}
+                      className="rounded-full border border-rose-500/40 bg-rose-500/25 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/35"
+                    >
+                      End Route ✕
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -2243,7 +2256,7 @@ export function JamFreeApp() {
                     Loading Kampala map…
                   </div>
                 )}
-                {(driverAudio.enabled || arrivedBanner || routeAnalysis) && (
+                {(driverAudio.enabled || arrivedBanner) && (
                   <DriverModeHud
                     isPro={proStatus.isPro}
                     driverModeEnabled={driverAudio.enabled}
@@ -2253,13 +2266,26 @@ export function JamFreeApp() {
                     arrivedBanner={arrivedBanner}
                     onDismissArrival={() => setArrivedBanner(null)}
                     onSpeakBriefing={driverAudio.speakBriefing}
-                    onEndRoute={() => {
-                      setDestination(null);
-                      setArrivedBanner(null);
-                    }}
                     onOpenProModal={() => openProModal('upgrade')}
                     onFocusCorridor={handleFocusCorridor}
                   />
+                )}
+                {destination && (
+                  <div className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full border border-white/15 bg-[#0B101B]/90 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+                    <span className="max-w-[160px] truncate text-xs font-semibold text-white sm:max-w-[220px]">
+                      To {destination.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDestination(null);
+                        setArrivedBanner(null);
+                      }}
+                      className="rounded-full border border-rose-500/40 bg-rose-500/25 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/35"
+                    >
+                      End Route ✕
+                    </button>
+                  </div>
                 )}
               </div>
 
