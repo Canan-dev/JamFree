@@ -14,8 +14,8 @@ export function SplashScreen({ dataReady }: SplashScreenProps) {
   const [gone, setGone] = useState(false);
 
   useEffect(() => {
-    const minTimer = window.setTimeout(() => setMinElapsed(true), 1800);
-    const maxTimer = window.setTimeout(() => setFading(true), 2400);
+    const minTimer = window.setTimeout(() => setMinElapsed(true), 450);
+    const maxTimer = window.setTimeout(() => setFading(true), 900);
 
     return () => {
       window.clearTimeout(minTimer);

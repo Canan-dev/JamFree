@@ -30,6 +30,7 @@ import { AdBanner } from '@/components/AdBanner';
 import { CorridorCard } from '@/components/CorridorCard';
 import { DestinationPlanner } from '@/components/DestinationPlanner';
 import { DriverModeHud } from '@/components/DriverModeHud';
+import { MapErrorBoundary } from '@/components/MapErrorBoundary';
 import { ProStatusState, ProUpgradeModal } from '@/components/ProUpgradeModal';
 import { RoadsOverview } from '@/components/RoadsOverview';
 import { SavedRushHourRoutesCard } from '@/components/SavedRushHourRoutesCard';
@@ -459,13 +460,19 @@ export function JamFreeApp() {
           }
         }
 
-        const res = await fetch('/api/user/status', {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
-        });
-        if (!res.ok || !active) return false;
-        const data = (await res.json()) as ProStatusState;
-        return applyUnlockedStatus(data);
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 4000);
+        try {
+          const res = await fetch('/api/user/status', {
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          if (!res.ok || !active) return false;
+          const data = (await res.json()) as ProStatusState;
+          return applyUnlockedStatus(data);
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
       } catch {
         return false;
       }
@@ -626,10 +633,12 @@ export function JamFreeApp() {
   const fetchCorridors = useCallback(
     async (isManual = false) => {
       if (isManual) setRefreshing(true);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 4000);
       try {
         const res = await fetch('/api/traffic', {
           cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
+          signal: controller.signal,
         });
         if (!res.ok) return;
         const data = (await res.json()) as { corridors?: Corridor[] };
@@ -649,6 +658,7 @@ export function JamFreeApp() {
       } catch {
         // Keep existing corridors if offline or slow network
       } finally {
+        window.clearTimeout(timeoutId);
         setLoading(false);
         setRefreshing(false);
       }
@@ -659,10 +669,12 @@ export function JamFreeApp() {
   useEffect(() => {
     let active = true;
     const loadInitial = async () => {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 4000);
       try {
         const res = await fetch('/api/traffic', {
           cache: 'no-store',
-          signal: AbortSignal.timeout(4000),
+          signal: controller.signal,
         });
         if (!res.ok || !active) return;
         const data = (await res.json()) as { corridors?: Corridor[] };
@@ -681,6 +693,7 @@ export function JamFreeApp() {
       } catch {
         // Keep initial state gracefully when offline
       } finally {
+        window.clearTimeout(timeoutId);
         if (active) setLoading(false);
       }
     };
@@ -2122,35 +2135,37 @@ export function JamFreeApp() {
             <div className="flex min-h-0 flex-1 flex-col lg:hidden">
               <div className="relative h-[38dvh] min-h-[220px] w-full shrink-0 border-b border-white/10">
                 {isDesktop === false ? (
-                  <KampalaMap
-                    corridors={corridors}
-                    selectedCorridorId={selectedId}
-                    userLocation={location.coords}
-                    locating={location.state === 'locating'}
-                    locationError={location.errorMessage}
-                    destination={destination}
-                    routeOrigin={
-                      routeAnalysis?.origin ??
-                      location.coords ?? { lat: 0.3136, lng: 32.5811 }
-                    }
-                    routeCoordinates={liveRouteCoordinates}
-                    alternativeRoutes={
-                      proStatus.isPro ? alternativeRouteCoordinates : null
-                    }
-                    followUser={driverAudio.enabled}
-                    isPro={proStatus.isPro}
-                    onOpenProModal={() => openProModal('upgrade')}
-                    onSelectCorridor={(c) => setSelectedId(c.id)}
-                    onRequestLocation={() => location.requestLocation(true, true)}
-                    pickingLocation={pickingLocation}
-                    onPickLocation={(lat, lng) => {
-                      location.setManualLocation(lat, lng, 'My Pinned Spot');
-                      setPickingLocation(false);
-                    }}
-                    onCancelPickLocation={() => setPickingLocation(false)}
-                    layoutKey={`mobile-${activeTab}`}
-                    compactControls
-                  />
+                  <MapErrorBoundary>
+                    <KampalaMap
+                      corridors={corridors}
+                      selectedCorridorId={selectedId}
+                      userLocation={location.coords}
+                      locating={location.state === 'locating'}
+                      locationError={location.errorMessage}
+                      destination={destination}
+                      routeOrigin={
+                        routeAnalysis?.origin ??
+                        location.coords ?? { lat: 0.3136, lng: 32.5811 }
+                      }
+                      routeCoordinates={liveRouteCoordinates}
+                      alternativeRoutes={
+                        proStatus.isPro ? alternativeRouteCoordinates : null
+                      }
+                      followUser={driverAudio.enabled}
+                      isPro={proStatus.isPro}
+                      onOpenProModal={() => openProModal('upgrade')}
+                      onSelectCorridor={(c) => setSelectedId(c.id)}
+                      onRequestLocation={() => location.requestLocation(true, true)}
+                      pickingLocation={pickingLocation}
+                      onPickLocation={(lat, lng) => {
+                        location.setManualLocation(lat, lng, 'My Pinned Spot');
+                        setPickingLocation(false);
+                      }}
+                      onCancelPickLocation={() => setPickingLocation(false)}
+                      layoutKey={`mobile-${activeTab}`}
+                      compactControls
+                    />
+                  </MapErrorBoundary>
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-[#141921] text-sm text-[#9ca3af]">
                     Loading Kampala map…
@@ -2223,34 +2238,36 @@ export function JamFreeApp() {
             <div className="hidden min-h-0 flex-1 flex-col lg:flex">
               <div className="relative h-[44dvh] min-h-[280px] w-full shrink-0 border-b border-white/10">
                 {isDesktop === true ? (
-                  <KampalaMap
-                    corridors={corridors}
-                    selectedCorridorId={selectedId}
-                    userLocation={location.coords}
-                    locating={location.state === 'locating'}
-                    locationError={location.errorMessage}
-                    destination={destination}
-                    routeOrigin={
-                      routeAnalysis?.origin ??
-                      location.coords ?? { lat: 0.3136, lng: 32.5811 }
-                    }
-                    routeCoordinates={liveRouteCoordinates}
-                    alternativeRoutes={
-                      proStatus.isPro ? alternativeRouteCoordinates : null
-                    }
-                    followUser={driverAudio.enabled}
-                    isPro={proStatus.isPro}
-                    onOpenProModal={() => openProModal('upgrade')}
-                    onSelectCorridor={(c) => setSelectedId(c.id)}
-                    onRequestLocation={() => location.requestLocation(true, true)}
-                    pickingLocation={pickingLocation}
-                    onPickLocation={(lat, lng) => {
-                      location.setManualLocation(lat, lng, 'My Pinned Spot');
-                      setPickingLocation(false);
-                    }}
-                    onCancelPickLocation={() => setPickingLocation(false)}
-                    layoutKey={`desktop-${activeTab}`}
-                  />
+                  <MapErrorBoundary>
+                    <KampalaMap
+                      corridors={corridors}
+                      selectedCorridorId={selectedId}
+                      userLocation={location.coords}
+                      locating={location.state === 'locating'}
+                      locationError={location.errorMessage}
+                      destination={destination}
+                      routeOrigin={
+                        routeAnalysis?.origin ??
+                        location.coords ?? { lat: 0.3136, lng: 32.5811 }
+                      }
+                      routeCoordinates={liveRouteCoordinates}
+                      alternativeRoutes={
+                        proStatus.isPro ? alternativeRouteCoordinates : null
+                      }
+                      followUser={driverAudio.enabled}
+                      isPro={proStatus.isPro}
+                      onOpenProModal={() => openProModal('upgrade')}
+                      onSelectCorridor={(c) => setSelectedId(c.id)}
+                      onRequestLocation={() => location.requestLocation(true, true)}
+                      pickingLocation={pickingLocation}
+                      onPickLocation={(lat, lng) => {
+                        location.setManualLocation(lat, lng, 'My Pinned Spot');
+                        setPickingLocation(false);
+                      }}
+                      onCancelPickLocation={() => setPickingLocation(false)}
+                      layoutKey={`desktop-${activeTab}`}
+                    />
+                  </MapErrorBoundary>
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-[#141921] text-sm text-[#9ca3af]">
                     Loading Kampala map…

@@ -14,9 +14,25 @@ import {
 } from 'lucide-react';
 import * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MapFallbackCard } from '@/components/MapErrorBoundary';
 import { UserCoordinates } from '@/lib/location-traffic';
 import { CAUSE_META, CLEAR_CAUSE_META, formatDirection, STATUS_META } from '@/lib/status-styles';
 import { Corridor } from '@/types/traffic';
+
+function isWebGLSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (!window.WebGLRenderingContext) return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      canvas.getContext('webgl2') ||
+        canvas.getContext('webgl') ||
+        canvas.getContext('experimental-webgl')
+    );
+  } catch {
+    return false;
+  }
+}
 
 const KAMPALA_CENTER: [number, number] = [32.5825, 0.3476]; // [lng, lat]
 const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -295,6 +311,7 @@ export default function KampalaMap({
   } | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([]);
   const [showLocError, setShowLocError] = useState(false);
+  const [webglUnsupported, setWebglUnsupported] = useState(false);
   const lastPoiKeyRef = useRef<string | null>(null);
 
   const lastFlownCorridorIdRef = useRef<string | null>(null);
@@ -515,21 +532,32 @@ export default function KampalaMap({
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
-    maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
+    if (!isWebGLSupported()) {
+      setWebglUnsupported(true);
+      return;
+    }
 
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
-      style: VECTOR_STYLE_URL,
-      center: KAMPALA_CENTER,
-      zoom: 12.6,
-      minZoom: 10,
-      maxZoom: 21,
-      pitch: 0,
-      bearing: 0,
-      dragRotate: true,
-      touchPitch: true,
-      attributionControl: false,
-    });
+    let map: maplibregl.Map;
+    try {
+      maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
+
+      map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: VECTOR_STYLE_URL,
+        center: KAMPALA_CENTER,
+        zoom: 12.6,
+        minZoom: 10,
+        maxZoom: 21,
+        pitch: 0,
+        bearing: 0,
+        dragRotate: true,
+        touchPitch: true,
+        attributionControl: false,
+      });
+    } catch {
+      setWebglUnsupported(true);
+      return;
+    }
 
     map.touchZoomRotate.enable();
     map.touchZoomRotate.enableRotation();
@@ -1282,6 +1310,10 @@ export default function KampalaMap({
     if (!map) return;
     map.easeTo({ bearing: 0, pitch: 0, duration: 350 });
   };
+
+  if (webglUnsupported) {
+    return <MapFallbackCard />;
+  }
 
   return (
     <div
