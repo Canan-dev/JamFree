@@ -201,7 +201,7 @@ export function DestinationPlanner({
         />
 
         {openDropdown && (
-          <div className="jamfree-scroll absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#11151c] p-1.5 shadow-2xl">
+          <div className="jamfree-scroll absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-56 overflow-y-auto rounded-xl border border-white/15 bg-[#0B101B] p-1.5 shadow-2xl">
             {searching && suggestions.length === 0 ? (
               <p className="px-3 py-2 text-[11px] text-[#9ca3af]">
                 {isPro ? 'Searching Uganda places…' : 'Searching places…'}

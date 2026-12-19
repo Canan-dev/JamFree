@@ -515,22 +515,37 @@ export function JamFreeApp() {
         setUpdateAlertsEnabled(false);
         setJamAlertsEnabled(false);
         persistAlertPrefs(false, false);
-        try {
-          const reg = await navigator.serviceWorker.ready;
-          const sub = await reg.pushManager.getSubscription();
-          if (sub) {
-            await fetch('/api/push/subscribe', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                ...sub.toJSON(),
-                preferences: { updateAlerts: false, jamAlerts: false },
-              }),
+        void (async () => {
+          try {
+            const timeoutPromise = new Promise<never>((_, reject) => {
+              window.setTimeout(() => reject(new Error('timeout')), 4000);
             });
+            const reg = await Promise.race([
+              navigator.serviceWorker.ready,
+              timeoutPromise,
+            ]);
+            const sub = await reg.pushManager.getSubscription();
+            if (sub) {
+              const controller = new AbortController();
+              const timer = window.setTimeout(() => controller.abort(), 4000);
+              try {
+                await fetch('/api/push/subscribe', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  signal: controller.signal,
+                  body: JSON.stringify({
+                    ...sub.toJSON(),
+                    preferences: { updateAlerts: false, jamAlerts: false },
+                  }),
+                });
+              } finally {
+                window.clearTimeout(timer);
+              }
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
-        }
+        })();
         return;
       }
 
@@ -563,55 +578,96 @@ export function JamFreeApp() {
           return;
         }
 
-        const reg = await navigator.serviceWorker.ready;
-        let subscription = await reg.pushManager.getSubscription();
-        if (!subscription) {
-          let publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
-          if (!publicKey) {
-            const keyRes = await fetch('/api/push/subscribe');
-            if (keyRes.ok) {
-              const keyData = (await keyRes.json()) as {
-                publicKey?: string | null;
-              };
-              publicKey = keyData.publicKey ?? '';
-            }
-          }
-          if (!publicKey) {
-            setPushStatus('error');
-            setPushMessage(
-              'Push notifications are not configured on the server yet.'
-            );
-            return;
-          }
-          subscription = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(publicKey),
-          });
-        }
-
+        // Immediately reflect ON / Enabled state in UI & localStorage
         const prefs = { updateAlerts: nextUpdate, jamAlerts: nextJam };
-        const saveRes = await fetch('/api/push/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...subscription.toJSON(),
-            preferences: prefs,
-          }),
-        });
-
-        if (!saveRes.ok) {
-          setPushStatus('error');
-          setPushMessage('Could not save push subscription. Please try again.');
-          return;
-        }
-
         setUpdateAlertsEnabled(nextUpdate);
         setJamAlertsEnabled(nextJam);
         persistAlertPrefs(nextUpdate, nextJam);
         setPushStatus('enabled');
         setPushMessage(
-          'Alert preferences saved! You will receive background push notifications even when JamFree is closed.'
+          'Notifications enabled! Syncing push alerts in the background…'
         );
+
+        // Complete service worker push subscription in the background with 4s timeouts
+        void (async () => {
+          const withTimeout = <T,>(promise: Promise<T>, ms = 4000): Promise<T> =>
+            new Promise<T>((resolve, reject) => {
+              const timer = window.setTimeout(
+                () => reject(new Error('Push setup timed out')),
+                ms
+              );
+              promise.then(
+                (value) => {
+                  window.clearTimeout(timer);
+                  resolve(value);
+                },
+                (err) => {
+                  window.clearTimeout(timer);
+                  reject(err);
+                }
+              );
+            });
+
+          const fetchWithTimeout = async (
+            input: RequestInfo | URL,
+            init?: RequestInit,
+            ms = 4000
+          ) => {
+            const controller = new AbortController();
+            const timer = window.setTimeout(() => controller.abort(), ms);
+            try {
+              return await fetch(input, { ...init, signal: controller.signal });
+            } finally {
+              window.clearTimeout(timer);
+            }
+          };
+
+          try {
+            const reg = await withTimeout(navigator.serviceWorker.ready, 4000);
+            let subscription = await withTimeout(
+              reg.pushManager.getSubscription(),
+              4000
+            );
+            if (!subscription) {
+              let publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
+              if (!publicKey) {
+                const keyRes = await fetchWithTimeout('/api/push/subscribe');
+                if (keyRes.ok) {
+                  const keyData = (await keyRes.json()) as {
+                    publicKey?: string | null;
+                  };
+                  publicKey = keyData.publicKey ?? '';
+                }
+              }
+              if (!publicKey) return;
+              subscription = await withTimeout(
+                reg.pushManager.subscribe({
+                  userVisibleOnly: true,
+                  applicationServerKey: urlBase64ToUint8Array(publicKey),
+                }),
+                4000
+              );
+            }
+
+            const saveRes = await fetchWithTimeout('/api/push/subscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...subscription.toJSON(),
+                preferences: prefs,
+              }),
+            });
+
+            if (saveRes.ok) {
+              setPushMessage(
+                'Alert preferences saved! You will receive background push notifications even when JamFree is closed.'
+              );
+            }
+          } catch {
+            // Keep UI enabled because permission is granted; background sync will retry on next visit
+            setPushMessage('Notifications enabled on this device.');
+          }
+        })();
       } catch {
         setPushStatus('error');
         setPushMessage(

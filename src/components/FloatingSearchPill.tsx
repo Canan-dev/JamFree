@@ -96,7 +96,7 @@ export function FloatingSearchPill({
   return (
     <div ref={containerRef} className="relative w-full">
       {open && (query.trim().length >= 2 || searching) && (
-        <div className="ios-liquid-glass absolute bottom-full left-0 right-0 z-50 mb-2 max-h-56 overflow-y-auto rounded-2xl p-1.5">
+        <div className="absolute bottom-full left-0 right-0 z-50 mb-2 max-h-56 overflow-y-auto rounded-2xl border border-white/15 bg-[#0B101B] p-1.5 shadow-2xl">
           {searching && results.length === 0 ? (
             <p className="px-3 py-2.5 text-xs text-slate-300">
               {isPro ? 'Searching Uganda places…' : 'Searching Kampala places…'}
